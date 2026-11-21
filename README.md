@@ -31,3 +31,4 @@ npm run dev
 ```
 
 Las salidas programadas admiten venta de asientos y validan que no se venda dos veces el mismo asiento. Se usa la tarifa por kilómetro configurada para el bus; si no existe, el operador debe ingresar la tarifa base antes de registrar la venta. Verifica las bandas vigentes de la ATT antes de aplicar tarifas. Los comprobantes son internos y no sustituyen facturas fiscales del SIAT; el manifiesto es un documento operativo y no reemplaza trámites oficiales. La integración con GPS, monitoreo ATT, encomiendas o pagos QR no está habilitada.
+"# transporte-tesla" 
