@@ -69,8 +69,10 @@ export default function EditChoferPage() {
         estado: form.estado,
       });
       router.push("/choferes");
-    } catch (err: any) {
-      setError(err.message || "Error al actualizar el chofer.");
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Error al actualizar el chofer."
+      );
     } finally {
       setLoading(false);
     }
@@ -89,28 +91,28 @@ export default function EditChoferPage() {
 
   if (!id)
     return (
-      <div className="p-6 text-gray-500 dark:text-gray-300">
+      <div className="p-6 text-gray-500 dark:text-stone-600">
         ID de chofer inválido.
       </div>
     );
 
   if (!chofer)
     return (
-      <div className="p-6 text-gray-500 dark:text-gray-300">
+      <div className="p-6 text-gray-500 dark:text-stone-600">
         Cargando información del chofer...
       </div>
     );
 
   return (
-    <div className="min-h-screen bg-[#f8fafa] dark:bg-[#0b1618] p-6 text-gray-900 dark:text-gray-100 transition-colors">
-      <div className="max-w-2xl mx-auto bg-white dark:bg-[#11292e] rounded-2xl shadow-lg border border-[#e1efef] dark:border-[#1e3c42] p-8 transition-all">
+    <div className="min-h-screen bg-[#f8fafa] dark:bg-[#faf9f7] p-6 text-gray-900 dark:text-stone-800 transition-colors">
+      <div className="max-w-2xl mx-auto bg-white dark:bg-[#ffffff] rounded-2xl shadow-lg border border-[#e1efef] dark:border-[#e7e5e4] p-8 transition-all">
         <div className="flex items-center justify-between mb-6">
-          <h1 className="text-2xl font-bold text-[#1a3b47] dark:text-[#e6f6f7]">
+          <h1 className="text-2xl font-bold text-[#1a3b47] dark:text-[#292524]">
             Editar Chofer
           </h1>
           <Link
             href="/choferes"
-            className="flex items-center gap-2 text-[#36b6b0] hover:text-[#2ca6a4] transition"
+            className="flex items-center gap-2 text-[#c62828] hover:text-[#b91c1c] transition"
           >
             <ArrowLeft size={18} /> Volver
           </Link>
@@ -133,7 +135,7 @@ export default function EditChoferPage() {
                 value={form.nombre}
                 onChange={handleChange}
                 required
-                className="w-full px-4 py-2 rounded-lg border border-[#d2e6e9] dark:border-[#23454e] bg-white dark:bg-[#11292e]"
+                className="w-full px-4 py-2 rounded-lg border border-[#d2e6e9] dark:border-[#d6d3d1] bg-white dark:bg-[#ffffff]"
               />
             </div>
             <div>
@@ -144,23 +146,28 @@ export default function EditChoferPage() {
                 value={form.apellido}
                 onChange={handleChange}
                 required
-                className="w-full px-4 py-2 rounded-lg border border-[#d2e6e9] dark:border-[#23454e] bg-white dark:bg-[#11292e]"
+                className="w-full px-4 py-2 rounded-lg border border-[#d2e6e9] dark:border-[#d6d3d1] bg-white dark:bg-[#ffffff]"
               />
             </div>
           </div>
 
-          {/* DNI y licencia */}
+          {/* Cédula de identidad y licencia */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
-              <label className="block text-sm font-medium mb-1">DNI</label>
+              <label className="block text-sm font-medium mb-1">Cédula de identidad</label>
               <input
                 type="text"
                 name="dni"
+                inputMode="numeric"
                 value={form.dni}
                 onChange={handleChange}
+                pattern="[0-9]{7,8}"
+                maxLength={8}
+                title="Ingresa la CI real de 7 u 8 dígitos."
                 required
-                className="w-full px-4 py-2 rounded-lg border border-[#d2e6e9] dark:border-[#23454e] bg-white dark:bg-[#11292e]"
+                className="w-full px-4 py-2 rounded-lg border border-[#d2e6e9] dark:border-[#d6d3d1] bg-white dark:bg-[#ffffff]"
               />
+              <p className="mt-1 text-xs text-stone-500">Solo números, 7 u 8 dígitos.</p>
             </div>
             <div>
               <label className="block text-sm font-medium mb-1">Licencia</label>
@@ -170,7 +177,7 @@ export default function EditChoferPage() {
                 value={form.licencia}
                 onChange={handleChange}
                 required
-                className="w-full px-4 py-2 rounded-lg border border-[#d2e6e9] dark:border-[#23454e] bg-white dark:bg-[#11292e]"
+                className="w-full px-4 py-2 rounded-lg border border-[#d2e6e9] dark:border-[#d6d3d1] bg-white dark:bg-[#ffffff]"
               />
             </div>
           </div>
@@ -183,7 +190,7 @@ export default function EditChoferPage() {
               name="telefono"
               value={form.telefono}
               onChange={handleChange}
-              className="w-full px-4 py-2 rounded-lg border border-[#d2e6e9] dark:border-[#23454e] bg-white dark:bg-[#11292e]"
+              className="w-full px-4 py-2 rounded-lg border border-[#d2e6e9] dark:border-[#d6d3d1] bg-white dark:bg-[#ffffff]"
             />
           </div>
 
@@ -194,7 +201,7 @@ export default function EditChoferPage() {
               name="estado"
               value={form.estado}
               onChange={handleChange}
-              className="w-full px-4 py-2 rounded-lg border border-[#d2e6e9] dark:border-[#23454e] bg-white dark:bg-[#11292e]"
+              className="w-full px-4 py-2 rounded-lg border border-[#d2e6e9] dark:border-[#d6d3d1] bg-white dark:bg-[#ffffff]"
             >
               <option value="ACTIVO">Activo</option>
               <option value="INACTIVO">Inactivo</option>
@@ -215,7 +222,7 @@ export default function EditChoferPage() {
             <button
               type="submit"
               disabled={loading}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#36b6b0] text-white font-medium hover:bg-[#2ca6a4] transition-all disabled:opacity-60"
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#c62828] text-white font-medium hover:bg-[#b91c1c] transition-all disabled:opacity-60"
             >
               <Save size={18} />
               {loading ? "Guardando..." : "Guardar Cambios"}

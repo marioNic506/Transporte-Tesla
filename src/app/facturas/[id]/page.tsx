@@ -21,7 +21,7 @@ export default function ComprobanteDetallePage() {
 
   if (!data) {
     return (
-      <div className="min-h-screen bg-[#0b1618] text-[#e6f6f7] p-6 flex items-center justify-center">
+      <div className="min-h-screen bg-[#faf9f7] text-[#292524] p-6 flex items-center justify-center">
         Cargando comprobante…
       </div>
     );
@@ -30,22 +30,22 @@ export default function ComprobanteDetallePage() {
   const { cabecera, detalle } = data;
 
   return (
-    <div className="min-h-screen bg-[#0b1618] text-gray-100 p-6 space-y-6">
+    <div className="min-h-screen bg-[#faf9f7] text-stone-800 p-6 space-y-6">
       {/* Header */}
       <div className="flex items-center justify-between max-w-5xl mx-auto">
-        <h1 className="text-2xl font-bold text-[#e6f6f7]">
+        <h1 className="text-2xl font-bold text-[#292524]">
           Detalle del Comprobante
         </h1>
         <button
           onClick={() => router.back()}
-          className="px-3 py-2 rounded-lg border border-[#1e3c42] bg-[#11292e] hover:bg-[#1e3c42] transition-colors text-white"
+          className="px-3 py-2 rounded-lg border border-[#e7e5e4] bg-[#ffffff] hover:bg-[#e7e5e4] transition-colors text-stone-800"
         >
           ← Volver
         </button>
       </div>
 
       {/* Cabecera */}
-      <div className="max-w-5xl mx-auto grid md:grid-cols-2 lg:grid-cols-3 gap-3 bg-[#11292e] rounded-xl p-4 border border-[#1e3c42] shadow-lg">
+      <div className="max-w-5xl mx-auto grid md:grid-cols-2 lg:grid-cols-3 gap-3 bg-[#ffffff] rounded-xl p-4 border border-[#e7e5e4] shadow-lg">
         <Field label="Tipo">{cabecera.letra}</Field>
         <Field label="Sucursal">{cabecera.sucursal}</Field>
         <Field label="Número">{cabecera.numero}</Field>
@@ -53,27 +53,27 @@ export default function ComprobanteDetallePage() {
           {cabecera.proveedorNombre ?? "(sin nombre)"}
         </Field>
         <Field label="Fecha">
-          {new Date(cabecera.fecha).toLocaleDateString("es-AR")}
+          {new Date(cabecera.fecha).toLocaleDateString("es-BO")}
         </Field>
         <Field label="Hora">{cabecera.hora}</Field>
         <Field label="Estado">{cabecera.estado}</Field>
         <Field label="Total">
-          {cabecera.total?.toLocaleString("es-AR", {
+          {cabecera.total?.toLocaleString("es-BO", {
             style: "currency",
-            currency: "ARS",
+            currency: "BOB",
           })}
         </Field>
         <Field label="Saldo">
-          {cabecera.saldo?.toLocaleString("es-AR", {
+          {cabecera.saldo?.toLocaleString("es-BO", {
             style: "currency",
-            currency: "ARS",
+            currency: "BOB",
           })}
         </Field>
       </div>
 
       {/* === Resumen de pagos por método === */}
-      <div className="max-w-5xl mx-auto bg-[#11292e] border border-[#1e3c42] rounded-xl p-4 text-sm shadow-lg">
-        <h3 className="font-semibold mb-2 text-[#9ed1cd]">Pagos por método</h3>
+      <div className="max-w-5xl mx-auto bg-[#ffffff] border border-[#e7e5e4] rounded-xl p-4 text-sm shadow-lg">
+        <h3 className="font-semibold mb-2 text-[#78716c]">Pagos por método</h3>
         {["EFECTIVO", "TRANSFERENCIA", "CHEQUE", "TARJETA", "OTRO"].map(
           (medio) => {
             const pagosMetodo = pagos
@@ -89,12 +89,12 @@ export default function ComprobanteDetallePage() {
               <div key={medio} className="flex justify-between py-0.5">
                 <span>{medio}</span>
                 <span>
-                  {pagosMetodo.toLocaleString("es-AR", {
+                  {pagosMetodo.toLocaleString("es-BO", {
                     style: "currency",
-                    currency: "ARS",
+                    currency: "BOB",
                   })}{" "}
                   {refs && (
-                    <span className="text-xs text-gray-400">({refs})</span>
+                    <span className="text-xs text-stone-600">({refs})</span>
                   )}
                 </span>
               </div>
@@ -104,9 +104,9 @@ export default function ComprobanteDetallePage() {
       </div>
 
       {/* Detalle de ítems */}
-      <div className="max-w-5xl mx-auto rounded-xl border border-[#1e3c42] overflow-hidden bg-[#11292e] shadow-lg">
+      <div className="max-w-5xl mx-auto rounded-xl border border-[#e7e5e4] overflow-hidden bg-[#ffffff] shadow-lg">
         <table className="w-full text-sm">
-          <thead className="bg-[#1e3c42] text-[#d2e6e9]">
+          <thead className="bg-[#e7e5e4] text-[#d2e6e9]">
             <tr>
               <th className="p-3 text-left">Repuesto</th>
               <th className="p-3 text-right">Cantidad</th>
@@ -118,27 +118,27 @@ export default function ComprobanteDetallePage() {
             {detalle.map((d: any) => (
               <tr
                 key={d._id}
-                className="border-t border-[#1e3c42] hover:bg-[#1e3c42] transition"
+                className="border-t border-[#e7e5e4] hover:bg-[#e7e5e4] transition"
               >
                 <td className="p-3">{d.repuestoNombre ?? "(sin repuesto)"}</td>
                 <td className="p-3 text-right">{d.cantidad}</td>
                 <td className="p-3 text-right">
-                  {d.precioUnitario.toLocaleString("es-AR", {
+                  {d.precioUnitario.toLocaleString("es-BO", {
                     style: "currency",
-                    currency: "ARS",
+                    currency: "BOB",
                   })}
                 </td>
                 <td className="p-3 text-right">
-                  {d.subtotal.toLocaleString("es-AR", {
+                  {d.subtotal.toLocaleString("es-BO", {
                     style: "currency",
-                    currency: "ARS",
+                    currency: "BOB",
                   })}
                 </td>
               </tr>
             ))}
             {detalle.length === 0 && (
               <tr>
-                <td colSpan={4} className="p-4 text-center text-gray-400">
+                <td colSpan={4} className="p-4 text-center text-stone-600">
                   No hay ítems cargados.
                 </td>
               </tr>
@@ -154,8 +154,8 @@ export default function ComprobanteDetallePage() {
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div className="flex flex-col">
-      <span className="text-sm text-gray-400">{label}</span>
-      <span className="font-medium text-[#e6f6f7]">{children}</span>
+      <span className="text-sm text-stone-600">{label}</span>
+      <span className="font-medium text-[#292524]">{children}</span>
     </div>
   );
 }

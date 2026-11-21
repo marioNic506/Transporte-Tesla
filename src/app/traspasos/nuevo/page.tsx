@@ -114,7 +114,7 @@ export default function NuevoTraspasoPage() {
           </Button>
         </div>
 
-        <Button className="w-full bg-indigo-700 text-white w-80 ml-140" onClick={handleSave}>
+        <Button className="w-full bg-red-700 text-white w-80 ml-140" onClick={handleSave}>
           Guardar traspaso
         </Button>
       </div>

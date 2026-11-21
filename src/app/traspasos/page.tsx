@@ -45,7 +45,7 @@ export default function TraspasosPage() {
     <div className="p-6 space-y-6">
       <h1 className="text-2xl font-bold text-white">📦 Traspasos</h1>
       <a href="/traspasos/nuevo">
-        <Button className="text-white bg-indigo-700 mb-3">
+        <Button className="text-white bg-red-700 mb-3">
           ➕ Nuevo Traspaso
         </Button>
       </a>
@@ -152,7 +152,7 @@ export default function TraspasosPage() {
                   </div>
                   {t.estado === "pendiente" && (
                     <Button
-                      className="bg-indigo-700 text-white"
+                      className="bg-red-700 text-white"
                       onClick={() => confirmarTraspaso({ traspasoId: t._id })}
                     >
                       ✅ Confirmar

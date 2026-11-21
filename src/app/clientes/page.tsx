@@ -11,12 +11,12 @@ export default function ListaDeClientes() {
   const clientes = useQuery(api.clientes.listar, { busqueda }) ?? [];
 
   return (
-    <div className="min-h-screen bg-[#0d1b1e] p-6 space-y-8 transition-colors duration-300">
+    <div className="min-h-screen bg-[#faf9f7] p-6 space-y-8 transition-colors duration-300">
       {/* Header */}
       <header className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-[#e6f6f7]">Clientes</h1>
-          <p className="text-[#a8d8d3] text-sm">
+          <h1 className="text-2xl font-bold text-[#292524]">Clientes</h1>
+          <p className="text-[#78716c] text-sm">
             Listado general y acceso al detalle de cada cliente.
           </p>
         </div>
@@ -24,7 +24,7 @@ export default function ListaDeClientes() {
         {/* Botón Nuevo cliente */}
         <Link
           href="/clientes/nuevo"
-          className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#2ca6a4] hover:bg-[#249390] text-white font-semibold transition-colors shadow-sm"
+          className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#b91c1c] hover:bg-[#991b1b] text-white font-semibold transition-colors shadow-sm"
         >
           <UserPlus size={18} />
           Nuevo Cliente
@@ -33,23 +33,23 @@ export default function ListaDeClientes() {
 
       {/* Barra de búsqueda */}
       <div className="relative w-full md:max-w-md">
-        <Search className="absolute left-3 top-2.5 text-[#7ca6a8]" size={20} />
+        <Search className="absolute left-3 top-2.5 text-[#78716c]" size={20} />
         <input
           type="text"
           placeholder="Buscar por nombre, correo o empresa…"
-          className="pl-10 pr-4 py-2 border border-[#23454e] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#36b6b0] bg-[#11292e] text-gray-200 w-full shadow-sm placeholder:text-gray-400"
+          className="pl-10 pr-4 py-2 border border-[#d6d3d1] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#c62828] bg-[#ffffff] text-stone-800 w-full shadow-sm placeholder:text-stone-600"
           value={busqueda}
           onChange={(e) => setBusqueda(e.target.value)}
         />
       </div>
 
       {/* Tabla de clientes */}
-      <div className="bg-[#11292e] rounded-2xl shadow-md border border-[#1e3c42] overflow-hidden">
+      <div className="bg-[#ffffff] rounded-2xl shadow-md border border-[#e7e5e4] overflow-hidden">
         {clientes.length > 0 ? (
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
-                <tr className="bg-[#0e2529] text-[#9ed1cd] text-sm">
+                <tr className="bg-[#f5f5f4] text-[#78716c] text-sm">
                   <th className="p-3 font-medium">Nombre</th>
                   <th className="p-3 font-medium">Correo</th>
                   <th className="p-3 font-medium">Empresa</th>
@@ -62,21 +62,21 @@ export default function ListaDeClientes() {
                 {clientes.map((c: any) => (
                   <tr
                     key={c._id}
-                    className="border-t border-[#1e3c42] hover:bg-[#15393f] transition"
+                    className="border-t border-[#e7e5e4] hover:bg-[#fef2f2] transition"
                   >
-                    <td className="p-3 text-[#d6f4f4] font-medium">
+                    <td className="p-3 text-[#44403c] font-medium">
                       {c.nombre}
                     </td>
-                    <td className="p-3 text-[#d6f4f4]">{c.correo}</td>
-                    <td className="p-3 text-[#d6f4f4]">{c.empresa || "—"}</td>
-                    <td className="p-3 text-[#d6f4f4]">{c.telefono || "—"}</td>
-                    <td className="p-3 text-[#d6f4f4] max-w-xs truncate">
+                    <td className="p-3 text-[#44403c]">{c.correo}</td>
+                    <td className="p-3 text-[#44403c]">{c.empresa || "—"}</td>
+                    <td className="p-3 text-[#44403c]">{c.telefono || "—"}</td>
+                    <td className="p-3 text-[#44403c] max-w-xs truncate">
                       {c.notas || ""}
                     </td>
                     <td className="p-3">
                       <Link
                         href={`/clientes/${c._id}`}
-                        className="text-[#36b6b0] font-semibold hover:underline"
+                        className="text-[#c62828] font-semibold hover:underline"
                       >
                         Abrir
                       </Link>
@@ -87,7 +87,7 @@ export default function ListaDeClientes() {
             </table>
           </div>
         ) : (
-          <div className="p-6 text-center text-gray-400">
+          <div className="p-6 text-center text-stone-600">
             No se encontraron clientes con ese criterio.
           </div>
         )}

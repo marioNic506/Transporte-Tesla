@@ -28,7 +28,7 @@ export default function NuevaOC() {
     fechaOrden: new Date().toISOString(),
     fechaEsperada: "",
     depositoEntregaId: "" as any,
-    moneda: "ARS" as "ARS" | "USD",
+    moneda: "BOB" as "BOB" | "ARS" | "USD",
     tipoCambio: 1,
     condicionesPago: "",
     notas: "",
@@ -36,10 +36,10 @@ export default function NuevaOC() {
 
   // Ajuste automático del tipo de cambio
   useEffect(() => {
-    if (h.moneda === "ARS") {
+    if (h.moneda === "BOB" || h.moneda === "ARS") {
       setH(s => ({ ...s, tipoCambio: 1 }));
     } else if (h.moneda === "USD") {
-      setH(s => ({ ...s, tipoCambio: 1400 }));
+      setH(s => ({ ...s, tipoCambio: 6.96 }));
     }
   }, [h.moneda]);
 
@@ -50,9 +50,9 @@ export default function NuevaOC() {
 
   // Formateador de moneda (para totales)
   const moneyFmt = (n: number, moneda: string) =>
-    new Intl.NumberFormat("es-AR", {
+    new Intl.NumberFormat("es-BO", {
       style: "currency",
-      currency: moneda || "ARS",
+      currency: moneda || "BOB",
       minimumFractionDigits: 2,
     }).format(n ?? 0);
 
@@ -115,7 +115,7 @@ export default function NuevaOC() {
   }
 
   return (
-    <div className="min-h-screen bg-[#1b3a3f] text-[#e6f6f7] p-6 space-y-6">
+    <div className="min-h-screen bg-[#faf9f7] text-[#292524] p-6 space-y-6">
       <h1 className="text-2xl font-bold">Nueva orden de compra</h1>
 
       {err && <div className="rounded border border-red-600 bg-red-900/30 text-red-200 px-3 py-2">{err}</div>}
@@ -124,24 +124,24 @@ export default function NuevaOC() {
       <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-3">
         {/* Proveedor */}
         <div>
-          <label className="block text-sm text-[#a8d8d3] mb-1">Proveedor</label>
+          <label className="block text-sm text-[#78716c] mb-1">Proveedor</label>
           <select
-            className="w-full bg-[#24474d] border border-[#2c5a60] rounded p-2 focus:outline-none focus:ring-2 focus:ring-[#36b6b0]"
+            className="w-full bg-[#ffffff] border border-[#d6d3d1] rounded p-2 focus:outline-none focus:ring-2 focus:ring-[#c62828]"
             value={h.proveedorId ?? ""}
             onChange={(e) => setH(s => ({ ...s, proveedorId: e.target.value as any }))}
           >
             <option value="">Seleccionar un proveedor</option>
             {proveedores.map((p: any) => (
-              <option key={p._id} value={p._id}>{p.nombre} {p.cuit ? `— CUIT ${p.cuit}` : ""}</option>
+              <option key={p._id} value={p._id}>{p.nombre} {p.cuit ? `— NIT ${p.cuit}` : ""}</option>
             ))}
           </select>
         </div>
 
         {/* Depósito destino */}
         <div>
-          <label className="block text-sm text-[#a8d8d3] mb-1">Depósito de entrega</label>
+          <label className="block text-sm text-[#78716c] mb-1">Depósito de entrega</label>
           <select
-            className="w-full bg-[#24474d] border border-[#2c5a60] rounded p-2 focus:outline-none focus:ring-2 focus:ring-[#36b6b0]"
+            className="w-full bg-[#ffffff] border border-[#d6d3d1] rounded p-2 focus:outline-none focus:ring-2 focus:ring-[#c62828]"
             value={h.depositoEntregaId ?? ""}
             onChange={(e) => setH(s => ({ ...s, depositoEntregaId: e.target.value as any }))}
           >
@@ -154,20 +154,20 @@ export default function NuevaOC() {
 
         {/* Fecha orden (solo lectura) */}
         <div>
-          <label className="block text-sm text-[#a8d8d3] mb-1">Fecha de orden</label>
+          <label className="block text-sm text-[#78716c] mb-1">Fecha de orden</label>
           <input
-            className="w-full bg-[#24474d] border border-[#2c5a60] rounded p-2"
-            value={new Date(h.fechaOrden).toLocaleString("es-AR")}
+            className="w-full bg-[#ffffff] border border-[#d6d3d1] rounded p-2"
+            value={new Date(h.fechaOrden).toLocaleString("es-BO")}
             readOnly
           />
         </div>
 
         {/* Fecha esperada */}
         <div>
-          <label className="block text-sm text-[#a8d8d3] mb-1">Fecha esperada</label>
+          <label className="block text-sm text-[#78716c] mb-1">Fecha esperada</label>
           <input
             type="date"
-            className="w-full bg-[#24474d] border border-[#2c5a60] rounded p-2 focus:outline-none focus:ring-2 focus:ring-[#36b6b0]"
+            className="w-full bg-[#ffffff] border border-[#d6d3d1] rounded p-2 focus:outline-none focus:ring-2 focus:ring-[#c62828]"
             placeholder="Fecha prevista de entrega"
             onChange={(e) => {
               const d = e.target.value ? new Date(e.target.value) : null;
@@ -179,22 +179,23 @@ export default function NuevaOC() {
         {/* Moneda / Tipo de cambio */}
         <div className="grid grid-cols-2 gap-2">
           <div>
-            <label className="block text-sm text-[#a8d8d3] mb-1">Moneda</label>
+            <label className="block text-sm text-[#78716c] mb-1">Moneda</label>
             <select
-              className="w-full bg-[#24474d] border border-[#2c5a60] rounded p-2 focus:outline-none focus:ring-2 focus:ring-[#36b6b0]"
+              className="w-full bg-[#ffffff] border border-[#d6d3d1] rounded p-2 focus:outline-none focus:ring-2 focus:ring-[#c62828]"
               value={h.moneda}
               onChange={(e) => setH(s => ({ ...s, moneda: e.target.value as any }))}
             >
-              <option value="ARS">ARS (peso argentino)</option>
+              <option value="BOB">BOB (bolivianos)</option>
+              <option value="ARS">ARS (histórico)</option>
               <option value="USD">USD (dólar)</option>
             </select>
           </div>
           <div>
-            <label className="block text-sm text-[#a8d8d3] mb-1">Tipo de cambio</label>
-            {h.moneda === "ARS" ? (
+            <label className="block text-sm text-[#78716c] mb-1">Tipo de cambio</label>
+            {h.moneda !== "USD" ? (
               <input
                 type="text"
-                className="w-full bg-[#24474d] border border-[#2c5a60] rounded p-2 text-center text-[#a8d8d3]"
+                className="w-full bg-[#ffffff] border border-[#d6d3d1] rounded p-2 text-center text-[#78716c]"
                 value="-"
                 disabled
               />
@@ -202,8 +203,8 @@ export default function NuevaOC() {
               <input
                 type="number"
                 step="0.0001"
-                className="w-full bg-[#24474d] border border-[#2c5a60] rounded p-2 focus:outline-none focus:ring-2 focus:ring-[#36b6b0]"
-                placeholder="Ej: 1400.00"
+                className="w-full bg-[#ffffff] border border-[#d6d3d1] rounded p-2 focus:outline-none focus:ring-2 focus:ring-[#c62828]"
+                placeholder="Ej.: 6.96"
                 value={h.tipoCambio}
                 onChange={(e) => setH(s => ({ ...s, tipoCambio: Number(e.target.value) || 1 }))}
               />
@@ -213,9 +214,9 @@ export default function NuevaOC() {
 
         {/* Condiciones de pago */}
         <div>
-          <label className="block text-sm text-[#a8d8d3] mb-1">Condiciones de pago</label>
+          <label className="block text-sm text-[#78716c] mb-1">Condiciones de pago</label>
           <input
-            className="w-full bg-[#24474d] border border-[#2c5a60] rounded p-2 focus:outline-none focus:ring-2 focus:ring-[#36b6b0]"
+            className="w-full bg-[#ffffff] border border-[#d6d3d1] rounded p-2 focus:outline-none focus:ring-2 focus:ring-[#c62828]"
             placeholder="Ej: 30 días FF / Contado / Transferencia"
             value={h.condicionesPago}
             onChange={(e) => setH(s => ({ ...s, condicionesPago: e.target.value }))}
@@ -223,10 +224,10 @@ export default function NuevaOC() {
         </div>
 
         <div className="lg:col-span-3">
-          <label className="block text-sm text-[#a8d8d3] mb-1">Notas</label>
+          <label className="block text-sm text-[#78716c] mb-1">Notas</label>
           <textarea
             rows={3}
-            className="w-full bg-[#24474d] border border-[#2c5a60] rounded p-2 focus:outline-none focus:ring-2 focus:ring-[#36b6b0]"
+            className="w-full bg-[#ffffff] border border-[#d6d3d1] rounded p-2 focus:outline-none focus:ring-2 focus:ring-[#c62828]"
             placeholder="Observaciones / instrucciones de entrega…"
             value={h.notas}
             onChange={(e) => setH(s => ({ ...s, notas: e.target.value }))}
@@ -351,7 +352,7 @@ export default function NuevaOC() {
         <button
           onClick={submit}
           disabled={saving}
-          className="px-4 py-2 rounded bg-violet-600 hover:bg-violet-500 disabled:opacity-50 text-white"
+          className="px-4 py-2 rounded bg-red-700 hover:bg-red-800 disabled:opacity-50 text-white"
         >
           {saving ? 'Guardando…' : 'Guardar Orden de Compra'}
         </button>

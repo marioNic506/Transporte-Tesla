@@ -1,8 +1,50 @@
 // convex/schema.ts
 import { defineSchema, defineTable } from "convex/server";
+import { authTables } from "@convex-dev/auth/server";
 import { v } from "convex/values";
 
 export default defineSchema({
+  ...authTables,
+  users: defineTable({
+    name: v.optional(v.string()),
+    image: v.optional(v.string()),
+    profileImageStorageId: v.optional(v.id("_storage")),
+    email: v.optional(v.string()),
+    emailVerificationTime: v.optional(v.number()),
+    phone: v.optional(v.string()),
+    documentNumber: v.optional(v.string()),
+    address: v.optional(v.string()),
+    phoneVerificationTime: v.optional(v.number()),
+    isAnonymous: v.optional(v.boolean()),
+    role: v.optional(
+      v.union(v.literal("admin"), v.literal("vendedor"), v.literal("cliente"))
+    ),
+    canalRegistro: v.optional(
+      v.union(
+        v.literal("pagina"),
+        v.literal("vendedor"),
+        v.literal("administracion")
+      )
+    ),
+    sellerInviteCode: v.optional(v.string()),
+    sellerStatus: v.optional(v.union(v.literal("active"), v.literal("terminated"))),
+    sellerTerminatedAt: v.optional(v.number()),
+    sellerTerminatedBy: v.optional(v.id("users")),
+    sellerReactivatedAt: v.optional(v.number()),
+    sellerReactivatedBy: v.optional(v.id("users")),
+  })
+    .index("email", ["email"])
+    .index("by_role", ["role"]),
+
+  seller_invitations: defineTable({
+    codeHash: v.string(),
+    createdBy: v.id("users"),
+    createdAt: v.number(),
+    usedBy: v.optional(v.id("users")),
+    usedAt: v.optional(v.number()),
+    revokedAt: v.optional(v.number()),
+  }).index("by_code_hash", ["codeHash"]),
+
   // ======= MAESTRAS =======
   categorias: defineTable({
     nombre: v.string(),
@@ -29,6 +71,12 @@ vehiculos: defineTable({
 
   patente: v.optional(v.string()),
   capacidad: v.optional(v.number()),
+  anio: v.optional(v.number()),
+  descripcion: v.optional(v.string()),
+  caracteristicas: v.optional(v.array(v.string())),
+  fotoExteriorStorageId: v.optional(v.id("_storage")),
+  fotoInteriorStorageId: v.optional(v.id("_storage")),
+  archivadoEn: v.optional(v.number()),
   estado: v.union(
     v.literal("OPERATIVO"),
     v.literal("MANTENIMIENTO"),
@@ -83,7 +131,8 @@ vehiculos: defineTable({
     .index("byNombre", ["nombre"])
     .index("byMarca", ["marca"])
     .index("byCategoria", ["categoria"])
-    .index("byVehiculo", ["vehiculo"]),
+    .index("byVehiculo", ["vehiculo"])
+    .index("byVehiculoId", ["vehiculoId"]),
 
   // ======= DEPÓSITOS =======
   depositos: defineTable({
@@ -172,7 +221,7 @@ vehiculos: defineTable({
     fechaEsperada: v.optional(v.string()),
     depositoEntregaId: v.id("depositos"),
     direccionEntrega: v.optional(v.string()),
-    moneda: v.union(v.literal("ARS"), v.literal("USD")),
+    moneda: v.union(v.literal("BOB"), v.literal("ARS"), v.literal("USD")),
     tipoCambio: v.optional(v.number()),
     condicionesPago: v.optional(v.string()),
     incoterm: v.optional(v.string()),
@@ -230,7 +279,7 @@ vehiculos: defineTable({
   tipo: v.optional(v.string()),
   fechaEmision: v.string(),
   fechaVencimiento: v.optional(v.string()),
-  moneda: v.union(v.literal("ARS"), v.literal("USD")),
+  moneda: v.union(v.literal("BOB"), v.literal("ARS"), v.literal("USD")),
   tipoCambio: v.optional(v.number()),
   neto: v.number(),
   total: v.number(),
@@ -424,9 +473,10 @@ pagos_comprobantes: defineTable({
 // ======= VENTAS (basado en distancias) =======
 // ======= CLIENTES DE VENTAS =======
 clientes_ventas: defineTable({
+  userId: v.optional(v.id("users")),
   razonSocial: v.string(),         // Nombre fiscal oficial
   alias: v.optional(v.string()),   // Alias o nombre comercial (ej: "Minera Los Andes")
-  cuit: v.string(),                // CUIT único
+  cuit: v.string(),                // Documento CI/NIT almacenado por compatibilidad
   direccion: v.string(),
   provincia: v.optional(v.string()),
   ciudad: v.optional(v.string()),
@@ -436,9 +486,17 @@ clientes_ventas: defineTable({
   estado: v.union(v.literal("ACTIVO"), v.literal("INACTIVO")),
   notas: v.optional(v.string()),
   creadoPor: v.optional(v.string()),  // ID o nombre del usuario que lo creó
+  canalRegistro: v.optional(
+    v.union(
+      v.literal("pagina"),
+      v.literal("vendedor"),
+      v.literal("administracion")
+    )
+  ),
   creadoEn: v.number(),
   actualizadoEn: v.number(),
 })
+  .index("by_user", ["userId"])
   .index("by_cuit", ["cuit"])
   .index("by_razonSocial", ["razonSocial"])
   .index("by_estado", ["estado"]),
@@ -447,7 +505,7 @@ clientes_ventas: defineTable({
 contratos_servicios: defineTable({
   clienteId: v.id("clientes_ventas"),
   clienteRazonSocial: v.optional(v.string()), // 🔹 duplicado del cliente
-  clienteCuit: v.optional(v.string()),        // 🔹 duplicado del CUIT
+  clienteCuit: v.optional(v.string()),        // Documento CI/NIT por compatibilidad
   tipo: v.string(),
   tarifaBase: v.number(),
   fechaInicio: v.string(),
@@ -462,6 +520,7 @@ contratos_servicios: defineTable({
 
 facturas_ventas: defineTable({
   clienteId: v.id("clientes_ventas"),
+  vendedorId: v.optional(v.id("users")),
   contratoId: v.optional(v.id("contratos_servicios")),
   numero: v.string(),
   tipoComprobante: v.union(v.literal("FACTURA_A"), v.literal("FACTURA_B"), v.literal("FACTURA_C")),
@@ -474,16 +533,35 @@ facturas_ventas: defineTable({
       cantidad: v.number(),      // normalmente 1 viaje
       precioUnitario: v.number(),
       subtotal: v.number(),
+      asiento: v.optional(v.number()),
+      pasajeroAlias: v.optional(v.string()),
+      pasajeroNombre: v.optional(v.string()),
+      pasajeroDocumento: v.optional(v.string()),
+      pasajeroTelefono: v.optional(v.string()),
+      pasajeroDireccion: v.optional(v.string()),
+      pasajeroEmail: v.optional(v.string()),
+      pasajeroProvincia: v.optional(v.string()),
+      pasajeroCiudad: v.optional(v.string()),
+      pasajeroCodigoPostal: v.optional(v.string()),
     })
   ),
   subtotal: v.number(),
   iva: v.number(),
   total: v.number(),
-  estado: v.union(v.literal("EMITIDA"), v.literal("PAGADA"), v.literal("VENCIDA"), v.literal("PENDIENTE")),
+  estado: v.union(
+    v.literal("EMITIDA"),
+    v.literal("PAGADA"),
+    v.literal("PAGADA_SIMULADA"),
+    v.literal("VENCIDA"),
+    v.literal("PENDIENTE")
+  ),
+  pagoSimuladoEn: v.optional(v.number()),
   creadoEn: v.number(),
   actualizadoEn: v.number(),
 })
   .index("by_cliente", ["clienteId"])
+  .index("by_cliente_estado", ["clienteId", "estado"])
+  .index("by_vendedor_estado", ["vendedorId", "estado"])
   .index("by_fecha", ["fecha"])
   .index("by_estado", ["estado"]),
 
@@ -503,15 +581,33 @@ choferes: defineTable({
   .index("byApellido", ["apellido"])
   .index("byDni", ["dni"]),
 
+contratos_choferes: defineTable({
+  choferId: v.id("choferes"),
+  numeroContrato: v.string(),
+  cargo: v.string(),
+  fechaInicio: v.string(),
+  fechaFin: v.string(),
+  remuneracionBs: v.optional(v.number()),
+  jornada: v.string(),
+  estado: v.string(),
+  notas: v.string(),
+  creadoEn: v.number(),
+})
+  .index("byChofer", ["choferId"])
+  .index("byNumero", ["numeroContrato"]),
+
 
 viajes: defineTable({
-  clienteId: v.id("clientes_ventas"), // ✅ referencia corregida
+  clienteId: v.optional(v.id("clientes_ventas")),
   choferId: v.id("choferes"),
   vehiculoId: v.optional(v.id("vehiculos")),
   origen: v.string(),
   destino: v.string(),
-  distanciaKm: v.number(),
+  // Legacy distance is retained on existing records but is no longer used.
+  distanciaKm: v.optional(v.number()),
+  precioPasaje: v.optional(v.number()),
   fecha: v.optional(v.string()), // opcional, si no se carga desde UI
+  horaSalida: v.optional(v.string()),
   estado: v.union(
     v.literal("PENDIENTE"),
     v.literal("EN_CURSO"),
@@ -519,6 +615,7 @@ viajes: defineTable({
     v.literal("CANCELADO")
   ),
   notas: v.optional(v.string()),
+  archivadoEn: v.optional(v.number()),
   creadoEn: v.number(),
   actualizadoEn: v.optional(v.number()), // ✅ agregado
 })
@@ -527,6 +624,111 @@ viajes: defineTable({
   .index("byVehiculo", ["vehiculoId"])
   .index("byEstado", ["estado"])
   .index("byFecha", ["fecha"]),
+
+viajes_historial: defineTable({
+  viajeId: v.id("viajes"),
+  accion: v.union(v.literal("FINALIZADO"), v.literal("CANCELADO")),
+  registradoEn: v.number(),
+  registradoPor: v.id("users"),
+  viaje: v.object({
+    clienteId: v.optional(v.id("clientes_ventas")),
+    choferId: v.id("choferes"),
+    vehiculoId: v.optional(v.id("vehiculos")),
+    origen: v.string(),
+    destino: v.string(),
+    distanciaKm: v.optional(v.number()),
+    precioPasaje: v.optional(v.number()),
+    fecha: v.optional(v.string()),
+    horaSalida: v.optional(v.string()),
+    estado: v.union(
+      v.literal("PENDIENTE"),
+      v.literal("EN_CURSO"),
+      v.literal("FINALIZADO"),
+      v.literal("CANCELADO")
+    ),
+    notas: v.optional(v.string()),
+    creadoEn: v.number(),
+    actualizadoEn: v.optional(v.number()),
+  }),
+  chofer: v.optional(
+    v.object({
+      nombre: v.string(),
+      apellido: v.string(),
+      dni: v.string(),
+      telefono: v.optional(v.string()),
+      licencia: v.string(),
+      estado: v.union(v.literal("ACTIVO"), v.literal("INACTIVO")),
+      creadoEn: v.number(),
+    })
+  ),
+  vehiculo: v.optional(
+    v.object({
+      nombre: v.string(),
+      patente: v.optional(v.string()),
+      capacidad: v.optional(v.number()),
+      estado: v.union(
+        v.literal("OPERATIVO"),
+        v.literal("MANTENIMIENTO"),
+        v.literal("FUERA_SERVICIO")
+      ),
+    })
+  ),
+  pasajeros: v.array(
+    v.object({
+      pasajeroId: v.id("clientes_ventas"),
+      nombre: v.string(),
+      documento: v.string(),
+      direccion: v.string(),
+      telefono: v.optional(v.string()),
+      email: v.optional(v.string()),
+      asiento: v.optional(v.number()),
+      facturaId: v.id("facturas_ventas"),
+      facturaNumero: v.string(),
+      facturaTipo: v.union(
+        v.literal("FACTURA_A"),
+        v.literal("FACTURA_B"),
+        v.literal("FACTURA_C")
+      ),
+      facturaFecha: v.string(),
+      facturaHora: v.string(),
+      facturaSubtotal: v.number(),
+      facturaIva: v.number(),
+      facturaTotal: v.number(),
+      facturaEstado: v.union(
+        v.literal("EMITIDA"),
+        v.literal("PAGADA"),
+        v.literal("PAGADA_SIMULADA"),
+        v.literal("VENCIDA"),
+        v.literal("PENDIENTE")
+      ),
+      descripcion: v.string(),
+      cantidad: v.number(),
+      precioUnitario: v.number(),
+      subtotalPasaje: v.number(),
+    })
+  ),
+})
+  .index("by_viaje", ["viajeId"])
+  .index("by_registrado", ["registradoEn"]),
+
+pasajes: defineTable({
+  viajeId: v.id("viajes"),
+  asiento: v.number(),
+  facturaId: v.id("facturas_ventas"),
+  clienteId: v.id("clientes_ventas"),
+  pasajeroAlias: v.optional(v.string()),
+  pasajeroNombre: v.optional(v.string()),
+  pasajeroDocumento: v.optional(v.string()),
+  pasajeroTelefono: v.optional(v.string()),
+  pasajeroDireccion: v.optional(v.string()),
+  pasajeroEmail: v.optional(v.string()),
+  pasajeroProvincia: v.optional(v.string()),
+  pasajeroCiudad: v.optional(v.string()),
+  pasajeroCodigoPostal: v.optional(v.string()),
+  creadoEn: v.number(),
+})
+  .index("byViaje", ["viajeId"])
+  .index("byViajeAsiento", ["viajeId", "asiento"]),
 
 
   mantenimientos: defineTable({
@@ -586,6 +788,7 @@ combos_pago: defineTable({
   .index("byNombre", ["nombre"]),
 
 
+// Legacy per-kilometer rates are retained for existing data only.
 tarifas_vehiculos: defineTable({
   tipoVehiculoId: v.id("tipos_vehiculo"), 
   tipoVehiculoNombre: v.string(),        

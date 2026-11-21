@@ -96,15 +96,15 @@ export default function DepositosPage() {
   const clearSearch = () => setQ("");
 
   return (
-    // Fondo principal: Usamos el color oscuro `#0b1618`
-    <div className="min-h-screen bg-[#0b1618] text-gray-100 p-6 space-y-8">
+    // Fondo principal: Usamos el color oscuro `#faf9f7`
+    <div className="min-h-screen bg-[#faf9f7] text-stone-800 p-6 space-y-8">
       {/* HEADER */}
       <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
         <h1 className="text-2xl font-bold text-white">Gestión de Depósitos</h1>
         {/* Botón Nuevo depósito (teal/acento) */}
         <Link
           href="/depositos/nuevo"
-          className="inline-flex items-center justify-center rounded-lg bg-[#36b6b0] px-4 py-2 text-white hover:bg-[#2ca6a4] transition font-semibold shadow-md"
+          className="inline-flex items-center justify-center rounded-lg bg-[#c62828] px-4 py-2 text-white hover:bg-[#b91c1c] transition font-semibold shadow-md"
         >
           Nuevo depósito
         </Link>
@@ -113,22 +113,22 @@ export default function DepositosPage() {
       {/* CONTROLES: STATS + SELECT + BUSCADOR */}
       {stats && (
         <>
-          {/* Stats - Usamos el color de caja/fondo secundario: `#11292e` */}
+          {/* Stats - Usamos el color de caja/fondo secundario: `#ffffff` */}
           <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-            <div className="bg-[#11292e] border border-[#1e3c42] rounded-xl p-4 shadow-lg">
-              <p className="text-sm text-gray-400">Capacidad total</p>
+            <div className="bg-[#ffffff] border border-[#e7e5e4] rounded-xl p-4 shadow-lg">
+              <p className="text-sm text-stone-600">Capacidad total</p>
               <p className="text-2xl font-bold text-white">{stats.capacidadTotal}</p>
             </div>
-            <div className="bg-[#11292e] border border-[#1e3c42] rounded-xl p-4 shadow-lg">
-              <p className="text-sm text-gray-400">Ocupado</p>
+            <div className="bg-[#ffffff] border border-[#e7e5e4] rounded-xl p-4 shadow-lg">
+              <p className="text-sm text-stone-600">Ocupado</p>
               <p className="text-2xl font-bold text-white">{stats.ocupado}</p>
             </div>
-            <div className="bg-[#11292e] border border-[#1e3c42] rounded-xl p-4 shadow-lg">
-              <p className="text-sm text-gray-400">% Ocupado</p>
+            <div className="bg-[#ffffff] border border-[#e7e5e4] rounded-xl p-4 shadow-lg">
+              <p className="text-sm text-stone-600">% Ocupado</p>
               <p className="text-2xl font-bold text-white">{stats.porcentaje}%</p>
             </div>
-            <div className="bg-[#11292e] border border-[#1e3c42] rounded-xl p-4 shadow-lg">
-              <p className="text-sm text-gray-400"># Depósitos</p>
+            <div className="bg-[#ffffff] border border-[#e7e5e4] rounded-xl p-4 shadow-lg">
+              <p className="text-sm text-stone-600"># Depósitos</p>
               <p className="text-2xl font-bold text-white">{stats.cantidadDepositos}</p>
             </div>
           </div>
@@ -143,7 +143,7 @@ export default function DepositosPage() {
               <select
                 id="depositoSelect"
                 // Select ajustado para la estética oscura
-                className="w-[260px] bg-[#1a3035] text-gray-100 border border-[#1e3c42] rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-[#36b6b0]"
+                className="w-[260px] bg-[#fef2f2] text-stone-800 border border-[#e7e5e4] rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-[#c62828]"
                 value={selectedDeposito}
                 onChange={(e) => setSelectedDeposito(e.target.value as any)}
               >
@@ -166,14 +166,14 @@ export default function DepositosPage() {
                 type="text"
                 placeholder="Buscar por nombre, ubicación, dirección o CP…"
                 // Input ajustado para la estética oscura
-                className="w-full bg-[#1a3035] text-gray-100 placeholder-gray-400 border border-[#1e3c42] rounded-lg pl-10 pr-9 py-2 outline-none focus:ring-2 focus:ring-[#36b6b0]"
+                className="w-full bg-[#fef2f2] text-stone-800 placeholder-stone-500 border border-[#e7e5e4] rounded-lg pl-10 pr-9 py-2 outline-none focus:ring-2 focus:ring-[#c62828]"
                 value={q}
                 onChange={(e) => setQ(e.target.value)}
               />
               {/* Icono lupa */}
               <span
                 aria-hidden
-                className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"
+                className="absolute left-3 top-1/2 -translate-y-1/2 text-stone-600"
               >
                 🔎
               </span>
@@ -182,7 +182,7 @@ export default function DepositosPage() {
                 <button
                   type="button"
                   onClick={clearSearch}
-                  className="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-white"
+                  className="absolute right-2 top-1/2 -translate-y-1/2 text-stone-600 hover:text-white"
                   aria-label="Limpiar búsqueda"
                   title="Limpiar"
                 >
@@ -195,12 +195,12 @@ export default function DepositosPage() {
       )}
 
       {/* TABLA DE DEPÓSITOS */}
-      {/* Contenedor principal de la tabla - Usamos el color de caja/fondo secundario: `#11292e` */}
-      <div className="bg-[#11292e] border border-[#1e3c42] rounded-xl overflow-hidden shadow-lg">
+      {/* Contenedor principal de la tabla - Usamos el color de caja/fondo secundario: `#ffffff` */}
+      <div className="bg-[#ffffff] border border-[#e7e5e4] rounded-xl overflow-hidden shadow-lg">
         <div className="overflow-x-auto">
           <table className="min-w-full text-sm text-left">
             {/* Encabezado de la tabla */}
-            <thead className="bg-[#1e3c42] text-gray-300">
+            <thead className="bg-[#e7e5e4] text-stone-600">
               <tr>
                 <th className="px-4 py-3 font-semibold">Nombre</th>
                 <th className="px-4 py-3 font-semibold">Ubicación</th>
@@ -210,22 +210,22 @@ export default function DepositosPage() {
                 <th className="px-4 py-3 font-semibold text-right">Acciones</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#1e3c42]">
+            <tbody className="divide-y divide-[#e7e5e4]">
               {depositosFiltrados?.map((d: any) => {
                 const isExpanded = selectedDeposito === d._id;
                 return (
                   <React.Fragment key={d._id}>
                     {/* Fila del depósito */}
-                    <tr className="hover:bg-[#1a3035] transition">
+                    <tr className="hover:bg-[#fef2f2] transition">
                       <td className="px-4 py-3 font-medium text-white">{d.nombre}</td>
-                      <td className="px-4 py-3 text-gray-400">
+                      <td className="px-4 py-3 text-stone-600">
                         {d.provincia} - {d.ciudad}
                       </td>
-                      <td className="px-4 py-3 text-gray-400">{d.calle}</td>
-                      <td className="px-4 py-3 text-gray-400">
+                      <td className="px-4 py-3 text-stone-600">{d.calle}</td>
+                      <td className="px-4 py-3 text-stone-600">
                         {d.codigoPostal}
                       </td>
-                      <td className="px-4 py-3 text-gray-400">
+                      <td className="px-4 py-3 text-stone-600">
                         {d.capacidad_total ?? "Sin límite"}
                       </td>
                       <td className="px-4 py-3">
@@ -233,14 +233,14 @@ export default function DepositosPage() {
                           {/* Botón Ver (teal/acento) */}
                           <Link
                             href={`/depositos/${d._id}`}
-                            className="rounded-lg bg-[#36b6b0] px-3 py-1.5 text-white hover:bg-[#2ca6a4] transition text-xs font-medium"
+                            className="rounded-lg bg-[#c62828] px-3 py-1.5 text-white hover:bg-[#b91c1c] transition text-xs font-medium"
                           >
                             Ver
                           </Link>
                           {/* Botón Editar (teal/acento) */}
                           <Link
                             href={`/depositos/${d._id}/editar`}
-                            className="rounded-lg bg-[#36b6b0] px-3 py-1.5 text-white hover:bg-[#2ca6a4] transition text-xs font-medium"
+                            className="rounded-lg bg-[#c62828] px-3 py-1.5 text-white hover:bg-[#b91c1c] transition text-xs font-medium"
                           >
                             Editar
                           </Link>
@@ -259,33 +259,33 @@ export default function DepositosPage() {
                     {isExpanded && (
                       <tr key={`${d._id}-expanded`}>
                         {/* Fondo de la fila expandida ligeramente diferente para distinción */}
-                        <td colSpan={6} className="bg-[#1a3035] px-4 py-4 border-t border-[#1e3c42]">
+                        <td colSpan={6} className="bg-[#fef2f2] px-4 py-4 border-t border-[#e7e5e4]">
                           <div>
                             <h2 className="text-base font-semibold mb-3 text-white">
                               Repuestos en este depósito
                             </h2>
 
-                            <div className="overflow-x-auto rounded-lg ring-1 ring-[#1e3c42]">
+                            <div className="overflow-x-auto rounded-lg ring-1 ring-[#e7e5e4]">
                               <table className="min-w-full text-sm">
                                 {/* Encabezado de la tabla interna */}
-                                <thead className="bg-[#1e3c42] text-gray-300">
+                                <thead className="bg-[#e7e5e4] text-stone-600">
                                   <tr>
                                     <th className="px-3 py-2 font-medium text-left">Repuesto</th>
                                     <th className="px-3 py-2 font-medium text-left">Cantidad</th>
                                   </tr>
                                 </thead>
                                 {/* Cuerpo de la tabla interna */}
-                                <tbody className="divide-y divide-[#1e3c42]">
+                                <tbody className="divide-y divide-[#e7e5e4]">
                                   {repuestosPorDeposito.map((r: any) => (
                                     <tr key={r._id}>
-                                      <td className="px-3 py-2 text-gray-400">{r.nombre}</td>
-                                      <td className="px-3 py-2 text-gray-400">{r.cantidad} unidades</td>
+                                      <td className="px-3 py-2 text-stone-600">{r.nombre}</td>
+                                      <td className="px-3 py-2 text-stone-600">{r.cantidad} unidades</td>
                                     </tr>
                                   ))}
 
                                   {repuestosPorDeposito.length === 0 && (
                                     <tr>
-                                      <td className="px-3 py-4 text-gray-400" colSpan={2}>
+                                      <td className="px-3 py-4 text-stone-600" colSpan={2}>
                                         No hay repuestos en este depósito.
                                       </td>
                                     </tr>
@@ -304,7 +304,7 @@ export default function DepositosPage() {
               {depositosFiltrados?.length === 0 && (
                 <tr>
                   <td
-                    className="px-4 py-6 text-center text-gray-400"
+                    className="px-4 py-6 text-center text-stone-600"
                     colSpan={6}
                   >
                     No hay depósitos que coincidan con la búsqueda.

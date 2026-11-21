@@ -1,13 +1,14 @@
 // 📄 Archivo: convex/clientes_ventas.ts
-import { query, mutation } from "./_generated/server";
+import { getAuthUserId } from "@convex-dev/auth/server";
+import { staffQuery as query, staffMutation as mutation } from "./authz";
 import { v, ConvexError } from "convex/values";
 
 // ==================================================
-// 🔹 Utilidad: Validar CUIT solo por longitud
+// Acepta documentos de identidad bolivianos y NIT de longitud variable.
 // ==================================================
-function validarCUIT(cuit: string): boolean {
-  const limpio = cuit.replace(/[^0-9]/g, "");
-  return limpio.length === 11; // ✅ Solo verifica que tenga 11 dígitos numéricos
+function validarDocumento(documento: string): boolean {
+  const limpio = documento.replace(/[^0-9]/g, "");
+  return limpio.length >= 5 && limpio.length <= 15;
 }
 
 // ==================================================
@@ -29,15 +30,15 @@ export const crear = mutation({
     creadoPor: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
-    console.log("📥 Datos recibidos en crear:", args);
+    const userId = await getAuthUserId(ctx);
+    const user = userId ? await ctx.db.get(userId) : null;
+    if (!user || (user.role !== "admin" && user.role !== "vendedor")) {
+      throw new ConvexError("Solo el personal autorizado puede registrar pasajeros.");
+    }
 
     const cuit = args.cuit.replace(/[^0-9]/g, "");
-    console.log("👉 CUIT limpio:", cuit);
-
-    // ✅ Validar CUIT (solo cantidad)
-    if (!validarCUIT(cuit)) {
-      console.log("❌ CUIT inválido (no tiene 11 dígitos):", cuit);
-      throw new ConvexError("El CUIT debe tener exactamente 11 dígitos numéricos");
+    if (!validarDocumento(cuit)) {
+      throw new ConvexError("El documento debe contener entre 5 y 15 dígitos.");
     }
 
     // ✅ Evitar duplicados
@@ -47,8 +48,7 @@ export const crear = mutation({
       .first();
 
     if (existente) {
-      console.log("⚠️ Cliente existente con mismo CUIT:", existente._id);
-      throw new ConvexError("Ya existe un cliente con ese CUIT");
+      throw new ConvexError("Ya existe un pasajero con ese documento.");
     }
 
     // ✅ Validar correo si existe
@@ -69,12 +69,12 @@ export const crear = mutation({
       email: args.email?.trim() || "",
       estado: args.estado,
       notas: args.notas?.trim() || "",
-      creadoPor: args.creadoPor || "sistema",
+      creadoPor: user._id,
+      canalRegistro: user.role === "vendedor" ? "vendedor" : "administracion",
       creadoEn: Date.now(),
       actualizadoEn: Date.now(),
     });
 
-    console.log("✅ Cliente creado con ID:", id);
     return id;
   },
 });
@@ -85,7 +85,9 @@ export const crear = mutation({
 export const listar = query({
   args: { busqueda: v.optional(v.string()) },
   handler: async (ctx, args) => {
-    const todos = await ctx.db.query("clientes_ventas").order("desc").collect();
+    const todos = (await ctx.db.query("clientes_ventas").collect()).sort(
+      (a, b) => b.creadoEn - a.creadoEn,
+    );
 
     if (!args.busqueda) return todos;
 
@@ -100,6 +102,7 @@ export const listar = query({
         c.email,
         c.ciudad,
         c.provincia,
+        c.canalRegistro,
       ].some((v) => (v ?? "").toLowerCase().includes(b))
     );
   },
@@ -140,8 +143,8 @@ export const actualizar = mutation({
     if (!cliente) throw new ConvexError("Cliente no encontrado");
 
     const cuit = data.cuit.replace(/[^0-9]/g, "");
-    if (!validarCUIT(cuit))
-      throw new ConvexError("El CUIT debe tener exactamente 11 dígitos numéricos");
+    if (!validarDocumento(cuit))
+      throw new ConvexError("El documento debe contener entre 5 y 15 dígitos.");
 
     if (data.email) {
       const emailOk = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.email);

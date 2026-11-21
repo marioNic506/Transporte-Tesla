@@ -5,9 +5,8 @@ type Point = { x: number; y: number };
 export type ReportData = {
   balance: { fecha: string; ingresos: number; egresos: number; neto: number }[];
   gastos: { nombre: string; valor: number }[];
-  rutas: { ruta: string; kmPromedio: number }[];
-  ranking: { nombre: string; viajes: number; km: number }[];
-  rankingMetric: "viajes" | "km";
+  rutas: { ruta: string; viajes: number }[];
+  ranking: { nombre: string; viajes: number }[];
   ingresosCliente: { nombre: string; valor: number }[];
   heatmap?: { matrix: number[][]; max: number };
   meta?: { fecha: string };
@@ -21,10 +20,20 @@ export async function generarReporteTransportePDF(d: ReportData) {
   let y = M;
 
   // Paleta alineada al dashboard
-  const TEAL: [number, number, number] = [0, 184, 169];
-  const TEAL_DARK: [number, number, number] = [0, 127, 115];
-  const RED: [number, number, number] = [239, 68, 68];
-  const GREEN: [number, number, number] = [34, 197, 94];
+  const TEAL: [number, number, number] = [15, 118, 110];
+  const TEAL_DARK: [number, number, number] = [13, 148, 136];
+  const RED: [number, number, number] = [220, 38, 38];
+  const BLUE: [number, number, number] = [37, 99, 235];
+  const REPORT_COLORS: [number, number, number][] = [
+    TEAL,
+    BLUE,
+    [217, 119, 6],
+    RED,
+    [124, 58, 237],
+    [8, 145, 178],
+    [101, 163, 13],
+    [190, 18, 60],
+  ];
   const TEXT: [number, number, number] = [30, 41, 48];
   const MUTED: [number, number, number] = [120, 133, 139];
 
@@ -49,7 +58,7 @@ export async function generarReporteTransportePDF(d: ReportData) {
   pdf.setFont("helvetica", "normal");
   pdf.setFontSize(10);
   pdf.setTextColor(...MUTED);
-  pdf.text(`Fecha: ${d.meta?.fecha || new Date().toLocaleDateString("es-AR")}`, M, y);
+  pdf.text(`Fecha: ${d.meta?.fecha || new Date().toLocaleDateString("es-BO")}`, M, y);
   y += 12;
 
   // (Sin tarjetas KPI para mantener estética similar a pro-salud)
@@ -84,20 +93,20 @@ export async function generarReporteTransportePDF(d: ReportData) {
     };
     drawLine("ingresos", TEAL);
     drawLine("egresos", RED);
-    drawLine("neto", GREEN);
+    drawLine("neto", BLUE);
 
     // leyenda + totales
     const legendY = area.y + area.h + 14;
     const legend = [
       { t: "Ingresos", c: TEAL, v: d.balance.reduce((a,b)=>a+(b.ingresos||0),0) },
       { t: "Egresos", c: RED, v: d.balance.reduce((a,b)=>a+(b.egresos||0),0) },
-      { t: "Neto", c: GREEN, v: d.balance.reduce((a,b)=>a+(b.neto||0),0) },
+      { t: "Neto", c: BLUE, v: d.balance.reduce((a,b)=>a+(b.neto||0),0) },
     ];
     pdf.setFontSize(10);
     legend.forEach((l, i) => {
       const lx = M + i * 140;
       pdf.setFillColor(...l.c); pdf.rect(lx, legendY - 8, 10, 10, "F");
-      pdf.setTextColor(...TEXT); pdf.text(`${l.t}: $ ${Math.round(l.v).toLocaleString('es-AR')}`, lx + 16, legendY);
+      pdf.setTextColor(...TEXT); pdf.text(`${l.t}: Bs ${Math.round(l.v).toLocaleString('es-BO')}`, lx + 16, legendY);
     });
 
     y += area.h + 30;
@@ -113,14 +122,14 @@ export async function generarReporteTransportePDF(d: ReportData) {
     const top = d.gastos.slice(0, 6);
     top.forEach((g, i) => {
       const frac = (g.valor || 0) / total; const a1 = a0 + frac * Math.PI * 2;
-      const col: [number, number, number] = [0, 127 + (i * 18) % 120, 115 + (i * 10) % 100];
+      const col = REPORT_COLORS[i % REPORT_COLORS.length];
       pdf.setFillColor(...col);
       pdf.moveTo(cx, cy);
       for (let a = a0; a <= a1; a += Math.PI / 50) pdf.lineTo(cx + r * Math.cos(a), cy + r * Math.sin(a));
       pdf.lineTo(cx, cy); pdf.fill();
       pdf.rect(cx + 90, y + 10 + i * 16 - 8, 8, 8, "F");
       pdf.setTextColor(...TEXT); pdf.setFontSize(10);
-      pdf.text(`${g.nombre} ${(frac * 100).toFixed(1)}%  ($ ${Math.round(g.valor||0).toLocaleString('es-AR')})`, cx + 105, y + 10 + i * 16);
+      pdf.text(`${g.nombre} ${(frac * 100).toFixed(1)}%  (Bs ${Math.round(g.valor||0).toLocaleString('es-BO')})`, cx + 105, y + 10 + i * 16);
       a0 = a1;
     });
     y += 140; // más aire después de torta
@@ -128,19 +137,18 @@ export async function generarReporteTransportePDF(d: ReportData) {
     y += 12;
   }
 
-  // Barras rendimiento de rutas
+  // Viajes por ruta
   if (d.rutas?.length) {
-    addTitle("Rendimiento de rutas (km promedio)");
+    addTitle("Salidas por ruta");
     const data = d.rutas.slice(0, 8);
-    const max = Math.max(1, ...data.map(r => r.kmPromedio));
+    const max = Math.max(1, ...data.map(r => r.viajes));
     const barW = (W - M * 2 - 80) / data.length;
     data.forEach((r, i) => {
-      const h = Math.max(2, (r.kmPromedio / max) * 120);
+      const h = Math.max(2, (r.viajes / max) * 120);
       const x = M + 40 + i * barW; const by = y + 130 - h;
-      pdf.setFillColor(...TEAL); pdf.rect(x, by, barW * 0.7, h, "F");
+      pdf.setFillColor(...TEAL_DARK); pdf.rect(x, by, barW * 0.7, h, "F");
       pdf.setTextColor(...MUTED); pdf.setFontSize(8); pdf.text(String(r.ruta).slice(0, 12), x, y + 142, { angle: 0 });
-      // valor encima
-      pdf.setTextColor(...TEXT); pdf.setFontSize(9); pdf.text(String(Math.round(r.kmPromedio)), x + barW * 0.35, by - 4, { align: 'center' as any });
+      pdf.setTextColor(...TEXT); pdf.setFontSize(9); pdf.text(String(r.viajes), x + barW * 0.35, by - 4, { align: 'center' as any });
     });
     y += 170;
     pageBreakIfNeeded(240);
@@ -149,15 +157,15 @@ export async function generarReporteTransportePDF(d: ReportData) {
 
   // Ranking choferes (horizontal)
   if (d.ranking?.length) {
-    addTitle(`Ranking de choferes por ${d.rankingMetric}`);
+    addTitle("Ranking de choferes por viajes");
     const items = d.ranking.slice(0, 8);
-    const max = Math.max(1, ...items.map(i => i[d.rankingMetric] as number));
+    const max = Math.max(1, ...items.map(i => i.viajes));
     items.forEach((i, idx) => {
-      const bar = ((i[d.rankingMetric] as number) / max) * (W - M * 2 - 160);
+      const bar = (i.viajes / max) * (W - M * 2 - 160);
       const yRow = y + idx * 18;
       pdf.setTextColor(...TEXT); pdf.setFontSize(10); pdf.text(i.nombre.slice(0, 22), M, yRow);
-      pdf.setFillColor(...TEAL); pdf.rect(M + 130, yRow - 8, bar, 10, "F");
-      pdf.setTextColor(...TEXT); pdf.text(String(i[d.rankingMetric] ?? 0), M + 135 + bar, yRow);
+      pdf.setFillColor(...BLUE); pdf.rect(M + 130, yRow - 8, bar, 10, "F");
+      pdf.setTextColor(...TEXT); pdf.text(String(i.viajes), M + 135 + bar, yRow);
     });
     y += 16 + items.length * 18;
     pageBreakIfNeeded(220);
@@ -173,14 +181,14 @@ export async function generarReporteTransportePDF(d: ReportData) {
     const top = d.ingresosCliente.slice(0, 7);
     top.forEach((g, i) => {
       const frac = (g.valor || 0) / total; const a1 = a0 + frac * Math.PI * 2;
-      const col: [number, number, number] = [0, 160 - (i * 18) % 120, 150 + (i * 8) % 100];
+      const col = REPORT_COLORS[i % REPORT_COLORS.length];
       pdf.setFillColor(...col);
       pdf.moveTo(cx, cy);
       for (let a = a0; a <= a1; a += Math.PI / 50) pdf.lineTo(cx + r * Math.cos(a), cy + r * Math.sin(a));
       pdf.lineTo(cx, cy); pdf.fill();
       pdf.rect(cx + 90, y + 10 + i * 16 - 8, 8, 8, "F");
       pdf.setTextColor(...TEXT); pdf.setFontSize(10);
-      pdf.text(`${g.nombre.slice(0,22)} ${(frac * 100).toFixed(1)}%  ($ ${Math.round(g.valor||0).toLocaleString('es-AR')})`, cx + 105, y + 10 + i * 16);
+      pdf.text(`${g.nombre.slice(0,22)} ${(frac * 100).toFixed(1)}%  (Bs ${Math.round(g.valor||0).toLocaleString('es-BO')})`, cx + 105, y + 10 + i * 16);
       a0 = a1;
     });
     y += 135;
@@ -191,7 +199,7 @@ export async function generarReporteTransportePDF(d: ReportData) {
     pdf.setFont("helvetica", "normal"); pdf.setFontSize(10); pdf.setTextColor(...MUTED);
     top.forEach((c, idx) => {
       pdf.text(`${idx + 1}. ${c.nombre.slice(0,40)}`, M, y);
-      pdf.text(`$ ${Math.round(c.valor||0).toLocaleString('es-AR')}`, W - M - 120, y, { align: 'right' as any });
+      pdf.text(`Bs ${Math.round(c.valor||0).toLocaleString('es-BO')}`, W - M - 120, y, { align: 'right' as any });
       y += 12; pageBreakIfNeeded(30);
     });
   }
@@ -213,5 +221,5 @@ export async function generarReporteTransportePDF(d: ReportData) {
     y += padT + rows * (cell + 1) + 20;
   }
 
-  pdf.save(`dashboard-ejecutivo-${new Date().toLocaleDateString("es-AR")}.pdf`);
+  pdf.save(`dashboard-ejecutivo-${new Date().toLocaleDateString("es-BO")}.pdf`);
 }

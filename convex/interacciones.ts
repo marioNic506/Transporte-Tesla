@@ -1,11 +1,11 @@
 // ==========================
 // ARCHIVO: convex/interacciones.ts
 // ==========================
-import { queryGeneric, mutationGeneric } from "convex/server";
+import { adminQuery as query, adminMutation as mutation } from "./authz";
 import { v } from "convex/values";
 
 // Crear/registrar interacción
-export const registrarInteraccion = mutationGeneric({
+export const registrarInteraccion = mutation({
   args: {
     clienteId: v.id("clientes"),
     contratoId: v.optional(v.id("contratos")),
@@ -25,7 +25,7 @@ export const registrarInteraccion = mutationGeneric({
 });
 
 // Actualizar interacción (la que te está faltando)
-export const actualizarInteraccion = mutationGeneric({
+export const actualizarInteraccion = mutation({
   args: {
     id: v.id("interacciones"),
     tipo: v.string(),
@@ -40,7 +40,7 @@ export const actualizarInteraccion = mutationGeneric({
 });
 
 // Listar interacciones por cliente
-export const interaccionesPorCliente = queryGeneric({
+export const interaccionesPorCliente = query({
   args: { clienteId: v.id("clientes") },
   handler: async (ctx: any, { clienteId }: any) => {
     return await ctx.db

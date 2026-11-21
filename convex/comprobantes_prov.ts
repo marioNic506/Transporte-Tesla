@@ -1,5 +1,5 @@
 // convex/comprobantes_prov.ts
-import { mutation, query } from "./_generated/server";
+import { adminMutation as mutation, adminQuery as query } from "./authz";
 import { v, ConvexError} from "convex/values";
 export const crear = mutation({
   args: {

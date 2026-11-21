@@ -12,36 +12,14 @@ const onlyDigits = (s: string) => (s ?? "").toString().replace(/\D/g, "");
 const esEmailValido = (s: string) =>
   /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/i.test((s ?? "").trim());
 
-const esTelefonoArg10 = (s: string) => onlyDigits(s).length >= 7;
-
-/** CUIT válido con checksum AFIP (módulo 11) */
-const esCUITValido = (s: string) => {
-  const d = onlyDigits(s);
-  if (d.length !== 11) return false;
-
-  const pref = Number(d.slice(0, 2));
-  const prefValidos = [20, 23, 24, 27, 30, 33, 34];
-  if (!prefValidos.includes(pref)) return false;
-
-  const dni = d.slice(2, 10);
-  if (!/^\d{8}$/.test(dni) || dni === "00000000") return false;
-
-  const nums = d.split("").map((n) => Number(n));
-  const pesos = [5, 4, 3, 2, 7, 6, 5, 4, 3, 2];
-
-  let suma = 0;
-  for (let i = 0; i < 10; i++) suma += nums[i] * pesos[i];
-
-  const mod = 11 - (suma % 11);
-  const verif = mod === 11 ? 0 : mod === 10 ? 9 : mod;
-
-  return verif === nums[10];
+const esTelefonoBoliviano = (s: string) => {
+  const length = onlyDigits(s).length;
+  return length === 7 || length === 8;
 };
 
-const formatearCUIT = (s: string) => {
-  const d = onlyDigits(s);
-  if (d.length !== 11) return s;
-  return `${d.slice(0, 2)}-${d.slice(2, 10)}-${d.slice(10)}`;
+const esNITValido = (s: string) => {
+  const length = onlyDigits(s).length;
+  return length >= 5 && length <= 15;
 };
 
 export default function ProveedoresNuevoPage() {
@@ -68,9 +46,9 @@ export default function ProveedoresNuevoPage() {
   const nombreOk = form.nombre.trim().length >= 2;
   const contactoOk = form.contacto_principal.trim().length >= 2;
   const emailOk = esEmailValido(form.email);
-  const telOk = esTelefonoArg10(form.telefono);
+  const telOk = esTelefonoBoliviano(form.telefono);
   const dirOk = form.direccion.trim().length >= 3;
-  const cuitOk = esCUITValido(form.cuit);
+  const cuitOk = esNITValido(form.cuit);
   const codigoOk = form.codigo.trim().length === 4;
 
 
@@ -81,10 +59,10 @@ export default function ProveedoresNuevoPage() {
 
     if (!nombreOk) return bail("Ingresá un nombre válido.");
     if (!contactoOk) return bail("Ingresá un contacto válido.");
-    if (!telOk) return bail("El teléfono debe tener 10 dígitos (solo números).");
+    if (!telOk) return bail("Ingresá un teléfono boliviano de 7 u 8 dígitos.");
     if (!emailOk) return bail("Ingresá un email válido.");
     if (!dirOk) return bail("Ingresá una dirección válida.");
-    if (!cuitOk) return bail("CUIT inválido.");
+    if (!cuitOk) return bail("El NIT debe tener entre 5 y 15 dígitos.");
     if (!codigoOk) return bail("Codigo inválido.");
 
     // Normalizo antes de enviar
@@ -95,10 +73,10 @@ export default function ProveedoresNuevoPage() {
       await crearProveedor({
         nombre: form.nombre.trim(),
         contacto_principal: form.contacto_principal.trim(),
-        telefono,                           // 10 dígitos
+        telefono,
         email: form.email.trim().toLowerCase(),
         direccion: form.direccion.trim(),
-        cuit,                               // 11 dígitos
+        cuit,
         codigo: form.codigo.trim(),
         activo: form.activo,
         reputacion: Number(form.reputacion) || 3,
@@ -119,11 +97,11 @@ export default function ProveedoresNuevoPage() {
   }
 
   return (
-    <div className="min-h-screen bg-[#1b3a3f] text-[#e6f6f7] p-6 flex items-center justify-center">
-      <article className="w-full max-w-3xl bg-[#24474d] border border-[#2f6368] rounded-xl p-6 shadow-sm">
+    <div className="min-h-screen bg-[#faf9f7] text-[#292524] p-6 flex items-center justify-center">
+      <article className="w-full max-w-3xl bg-[#ffffff] border border-[#d6d3d1] rounded-xl p-6 shadow-sm">
         <header className="flex items-center justify-between mb-4">
           <h1 className="text-2xl font-bold">Nuevo proveedor</h1>
-          <Link href="/proveedores" className="px-3 py-1.5 rounded-lg border border-[#2f6368] bg-[#2b5a60] hover:bg-[#2f6368]">
+          <Link href="/proveedores" className="px-3 py-1.5 rounded-lg border border-[#d6d3d1] bg-[#e7e5e4] hover:bg-[#d6d3d1]">
             ← Volver
           </Link>
         </header>
@@ -146,7 +124,7 @@ export default function ProveedoresNuevoPage() {
           />
           <Input
             label="Teléfono"
-            placeholder="Ej: 3815551234"
+            placeholder="Ej.: 7XXXXXXX"
             value={form.telefono}
             onChange={(v) => setForm((s) => ({ ...s, telefono: v }))}
             type="tel"
@@ -171,12 +149,11 @@ export default function ProveedoresNuevoPage() {
             error={!dirOk && form.direccion.length > 0 ? "Dirección inválida." : undefined}
           />
           <Input
-            label="CUIT*"
-            placeholder="Ej: 20-12345678-3"
+            label="NIT*"
+            placeholder="Número de identificación tributaria"
             value={form.cuit}
             onChange={(v) => setForm((s) => ({ ...s, cuit: v }))}
-            error={!cuitOk && form.cuit.length > 0 ? "CUIT inválido." : undefined}
-            onBlur={() => setForm((s) => ({ ...s, cuit: formatearCUIT(s.cuit) }))}
+            error={!cuitOk && form.cuit.length > 0 ? "El NIT debe tener entre 5 y 15 dígitos." : undefined}
           />
           <Input
             label="Codigo*"
@@ -197,7 +174,7 @@ export default function ProveedoresNuevoPage() {
           </div>
 
           <div>
-            <label className="mb-1 block text-sm text-gray-300">Reputación</label>
+            <label className="mb-1 block text-sm text-stone-600">Reputación</label>
             <input
               type="number"
               min={1}
@@ -210,7 +187,7 @@ export default function ProveedoresNuevoPage() {
           </div>
 
           <div className="sm:col-span-2">
-            <label className="mb-1 block text-sm text-gray-300">Notas</label>
+            <label className="mb-1 block text-sm text-stone-600">Notas</label>
             <textarea
               rows={4}
               placeholder="Observaciones..."
@@ -226,13 +203,13 @@ export default function ProveedoresNuevoPage() {
         <div className="flex gap-3 justify-end">
           <button
             disabled={saving}
-            className="px-6 py-2.5 rounded-lg bg-[#2ca6a4] hover:bg-[#249390] text-white text-sm font-semibold shadow-sm disabled:opacity-50"
+            className="px-6 py-2.5 rounded-lg bg-[#b91c1c] hover:bg-[#991b1b] text-white text-sm font-semibold shadow-sm disabled:opacity-50"
           >
             {saving ? "Guardando..." : "Guardar"}
           </button>
           <Link
             href="/proveedores"
-            className="px-4 py-2 rounded-lg border border-[#2f6368] bg-[#2b5a60] hover:bg-[#2f6368] text-sm"
+            className="px-4 py-2 rounded-lg border border-[#d6d3d1] bg-[#e7e5e4] hover:bg-[#d6d3d1] text-sm"
           >
             Cancelar
           </Link>
@@ -270,7 +247,7 @@ function Input({
   const invalid = Boolean(error);
   return (
     <div className={className}>
-      <label className="mb-1 block text-sm text-[#b7e2de]">{label}</label>
+      <label className="mb-1 block text-sm text-[#57534e]">{label}</label>
       <input
         value={value}
         onChange={(e) => onChange(e.target.value)}
@@ -282,10 +259,10 @@ function Input({
         className={`w-full rounded-lg border px-3 py-2 text-sm outline-none focus:ring-2 ${
           invalid
             ? "border-red-700 bg-red-950/40 text-red-200 focus:ring-red-700"
-            : "border-[#2c5a60] bg-[#24474d] text-gray-100 focus:ring-[#36b6b0]"
+            : "border-[#d6d3d1] bg-[#ffffff] text-stone-800 focus:ring-[#c62828]"
         }`}
       />
-      {invalid && <p className="mt-1 text-xs text-red-300">{error}</p>}
+      {invalid && <p className="mt-1 text-xs text-red-800">{error}</p>}
     </div>
   );
 }

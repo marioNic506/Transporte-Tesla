@@ -3,9 +3,27 @@ import { useParams, useRouter } from "next/navigation";
 import { useQuery, useMutation } from "convex/react";
 import { api } from "../../../../convex/_generated/api";
 import { useState, useEffect } from "react";
-import { ArrowLeft, Save, Trash2 } from "lucide-react";
+import { Archive, ArrowLeft, ClipboardList, Save } from "lucide-react";
 import Link from "next/link";
-import type { Id } from "../../../../convex/_generated/dataModel";
+import type { Doc, Id } from "../../../../convex/_generated/dataModel";
+
+type ViajeFormData = {
+  clienteId?: Id<"clientes_ventas">;
+  choferId: string;
+  vehiculoId: string;
+  origen: string;
+  destino: string;
+  precioPasaje: number | string;
+  fecha: string;
+  horaSalida: string;
+  estado: Doc<"viajes">["estado"];
+};
+
+function errorMessage(cause: unknown) {
+  return cause instanceof Error
+    ? cause.message.replace(/^Uncaught Error:\s*/, "")
+    : "No se pudo completar la operación.";
+}
 
 export default function EditViajePage() {
   const { id } = useParams<{ id: string }>();
@@ -14,37 +32,84 @@ export default function EditViajePage() {
   // 🔹 Queries y Mutations
   const viaje = useQuery(api.viajes.obtener, { id: id as Id<"viajes"> });
   const actualizar = useMutation(api.viajes.actualizar);
-  const eliminar = useMutation(api.viajes.eliminar);
+  const archivar = useMutation(api.viajes.archivar);
+  const historial = useQuery(api.viajes.historialDeViaje, {
+    viajeId: id as Id<"viajes">,
+  });
 
-  const clientes = useQuery(api.clientes_ventas.listar, {}) ?? [];
   const choferes = useQuery(api.choferes.listar, {}) ?? [];
   const vehiculos = useQuery(api.vehiculos.listar, {}) ?? [];
 
   // 🔹 Estado local
-  const [data, setData] = useState<any>(null);
+  const [data, setData] = useState<ViajeFormData | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
   // Cargar datos del viaje
   useEffect(() => {
-    if (viaje) setData(viaje);
+    if (viaje) {
+      setData({
+        clienteId: viaje.clienteId,
+        choferId: viaje.choferId,
+        vehiculoId: viaje.vehiculoId ?? "",
+        origen: viaje.origen,
+        destino: viaje.destino,
+        precioPasaje: viaje.precioPasaje ?? "",
+        fecha: viaje.fecha ?? "",
+        horaSalida: viaje.horaSalida ?? "",
+        estado: viaje.estado,
+      });
+    }
   }, [viaje]);
 
-  const handleChange = (key: string, value: any) => {
-    setData((prev: any) => ({ ...prev, [key]: value }));
-  };
+  function handleChange<K extends keyof ViajeFormData>(
+    key: K,
+    value: ViajeFormData[K]
+  ) {
+    setData((previous) =>
+      previous ? { ...previous, [key]: value } : previous
+    );
+  }
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!data) return;
+    if (viaje?.archivadoEn) {
+      setError("Restaura el viaje archivado desde el listado antes de editarlo.");
+      return;
+    }
+
+    if (data?.estado !== viaje?.estado && data?.estado === "FINALIZADO") {
+      if (
+        !confirm(
+          "¿Finalizar el viaje y guardar una copia histórica con sus pasajeros y facturas?"
+        )
+      ) {
+        return;
+      }
+    }
+    if (data?.estado !== viaje?.estado && data?.estado === "CANCELADO") {
+      if (
+        !confirm(
+          "¿Cancelar el viaje? Los pasajes y facturas se conservarán; el sistema no procesa reembolsos automáticamente."
+        )
+      ) {
+        return;
+      }
+    }
 
     if (
-      !data?.clienteId ||
       !data?.choferId ||
       !data?.vehiculoId ||
       !data?.origen ||
-      !data?.destino
+      !data?.destino ||
+      !data?.precioPasaje
     ) {
       setError("Completa todos los campos obligatorios.");
+      return;
+    }
+    if (!Number.isFinite(Number(data.precioPasaje)) || Number(data.precioPasaje) <= 0) {
+      setError("El precio por pasaje debe ser mayor que cero.");
       return;
     }
 
@@ -52,85 +117,176 @@ export default function EditViajePage() {
       setLoading(true);
       await actualizar({
         id: id as Id<"viajes">,
-        clienteId: data.clienteId as Id<"clientes_ventas">,
+        ...(data.clienteId
+          ? { clienteId: data.clienteId as Id<"clientes_ventas"> }
+          : {}),
         choferId: data.choferId as Id<"choferes">,
         vehiculoId: data.vehiculoId as Id<"vehiculos">,
         origen: data.origen,
         destino: data.destino,
-        distanciaKm: Number(data.distanciaKm),
+        precioPasaje: Number(data.precioPasaje),
+        fecha: data.fecha ?? "",
+        horaSalida: data.horaSalida ?? "",
         estado: data.estado,
       });
       router.push("/viajes");
-    } catch (err: any) {
-      setError(err.message);
+    } catch (cause) {
+      setError(errorMessage(cause));
     } finally {
       setLoading(false);
     }
   };
 
-  const handleEliminar = async () => {
-    if (confirm("¿Eliminar este viaje?")) {
-      await eliminar({ id: id as Id<"viajes"> });
+  const handleArchivar = async () => {
+    if (
+      !confirm(
+        "¿Archivar este viaje? Se conservarán el historial, los pasajes y las facturas."
+      )
+    ) {
+      return;
+    }
+    try {
+      await archivar({ id: id as Id<"viajes"> });
       router.push("/viajes");
+    } catch (cause) {
+      setError(errorMessage(cause));
     }
   };
 
   if (!data)
     return (
-      <div className="min-h-screen flex items-center justify-center bg-[#0d1b1e] text-[#e8f9f9]">
+      <div className="min-h-screen flex items-center justify-center bg-[#faf9f7] text-[#292524]">
         Cargando viaje...
       </div>
     );
 
   return (
-    <div className="min-h-screen bg-[#0d1b1e] p-8 text-[#e8f9f9]">
-      <div className="max-w-3xl mx-auto bg-[#11292e] rounded-2xl border border-[#1e3c42] p-8 space-y-6 shadow-lg">
+    <div className="min-h-screen bg-[#faf9f7] p-8 text-[#292524]">
+      <div className="max-w-3xl mx-auto bg-[#ffffff] rounded-2xl border border-[#e7e5e4] p-8 space-y-6 shadow-lg">
         {/* 🔹 Header */}
         <div className="flex items-center justify-between">
-          <h1 className="text-2xl font-bold">Editar Viaje</h1>
-          <Link
-            href="/viajes"
-            className="flex items-center gap-2 text-[#36b6b0] hover:text-[#2ca6a4]"
-          >
-            <ArrowLeft size={18} /> Volver
-          </Link>
+          <h1 className="text-2xl font-bold">Detalle y edición del viaje</h1>
+          <div className="flex flex-wrap items-center gap-3">
+            {(data.estado === "FINALIZADO" || data.estado === "CANCELADO") &&
+              !viaje?.archivadoEn && (
+                <button
+                  type="button"
+                  onClick={handleArchivar}
+                  className="inline-flex items-center gap-2 rounded-lg border border-stone-300 px-3 py-2 text-sm font-semibold text-stone-700 hover:bg-stone-100"
+                >
+                  <Archive size={18} /> Archivar historial
+                </button>
+              )}
+            <Link
+              href={`/viajes/${id}/manifiesto`}
+              className="inline-flex items-center gap-2 rounded-lg border border-stone-300 px-3 py-2 text-sm font-semibold text-stone-700 hover:bg-stone-100"
+            >
+              <ClipboardList size={18} /> Manifiesto
+            </Link>
+            <Link
+              href="/viajes"
+              className="flex items-center gap-2 text-[#c62828] hover:text-[#b91c1c]"
+            >
+              <ArrowLeft size={18} /> Volver
+            </Link>
+          </div>
         </div>
 
         {error && (
-          <div className="bg-red-800/30 text-red-300 px-4 py-2 rounded-lg">
+          <div className="bg-red-50 border border-red-200 text-red-800 px-4 py-2 rounded-lg">
             {error}
           </div>
         )}
 
+        {viaje?.archivadoEn && (
+          <p className="rounded-lg border border-stone-200 bg-stone-50 px-4 py-3 text-sm text-stone-700">
+            Este viaje está archivado. Puedes restaurarlo desde el listado de viajes.
+          </p>
+        )}
+
+        {historial && historial.length > 0 && (
+          <section className="space-y-4 rounded-xl border border-stone-200 bg-stone-50 p-5">
+            <h2 className="text-lg font-bold">Historial del viaje</h2>
+            {historial.map((registro) => (
+              <article
+                key={registro._id}
+                className="rounded-lg border border-stone-200 bg-white p-4"
+              >
+                <h3 className="font-semibold">
+                  {registro.accion === "FINALIZADO" ? "Viaje finalizado" : "Viaje cancelado"}
+                  {" · "}
+                  {new Date(registro.registradoEn).toLocaleString("es-BO")}
+                </h3>
+                <p className="mt-1 text-sm text-stone-700">
+                  {registro.viaje.origen} → {registro.viaje.destino}
+                  {" · "}
+                  {registro.viaje.fecha ?? "Sin fecha"}
+                  {registro.viaje.horaSalida ? ` ${registro.viaje.horaSalida}` : ""}
+                  {" · Pasaje: "}
+                  {registro.viaje.precioPasaje?.toLocaleString("es-BO", {
+                    style: "currency",
+                    currency: "BOB",
+                  }) ?? "Sin precio"}
+                </p>
+                <p className="mt-1 text-sm text-stone-600">
+                  Conductor:{" "}
+                  {registro.chofer
+                    ? `${registro.chofer.nombre} ${registro.chofer.apellido}`
+                    : "No disponible"}
+                  {" · Bus: "}
+                  {registro.vehiculo?.nombre ?? "No disponible"}
+                </p>
+                <p className="mt-3 text-sm font-semibold text-stone-800">
+                  Pasajeros registrados: {registro.pasajeros.length}
+                </p>
+                {registro.pasajeros.length > 0 && (
+                  <div className="mt-2 overflow-x-auto">
+                    <table className="w-full min-w-[35rem] text-left text-sm">
+                      <thead className="text-xs uppercase text-stone-500">
+                        <tr>
+                          <th className="py-2 pr-3">Pasajero</th>
+                          <th className="py-2 pr-3">Documento</th>
+                          <th className="py-2 pr-3">Asiento</th>
+                          <th className="py-2 pr-3">Comprobante</th>
+                          <th className="py-2 text-right">Total</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-stone-100">
+                        {registro.pasajeros.map((pasajero, index) => (
+                          <tr key={`${pasajero.facturaId}-${index}`}>
+                            <td className="py-2 pr-3">{pasajero.nombre}</td>
+                            <td className="py-2 pr-3">{pasajero.documento}</td>
+                            <td className="py-2 pr-3">{pasajero.asiento ?? "—"}</td>
+                            <td className="py-2 pr-3">{pasajero.facturaNumero}</td>
+                            <td className="py-2 text-right">
+                              {pasajero.facturaTotal.toLocaleString("es-BO", {
+                                style: "currency",
+                                currency: "BOB",
+                              })}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </article>
+            ))}
+          </section>
+        )}
+
         {/* 🔹 Formulario */}
         <form onSubmit={handleSave} className="grid gap-4">
-          {/* Cliente */}
-          <div>
-            <label className="text-sm text-[#93c6c1] block mb-1">Cliente *</label>
-            <select
-              value={data.clienteId}
-              onChange={(e) => handleChange("clienteId", e.target.value)}
-              className="w-full px-4 py-2 rounded-lg border border-[#23454e] bg-[#132f34] text-gray-200 focus:ring-2 focus:ring-[#36b6b0]"
-            >
-              <option value="">Seleccionar cliente</option>
-              {clientes.map((c: any) => (
-                <option key={c._id} value={c._id}>
-                  {c.alias || c.razonSocial}
-                </option>
-              ))}
-            </select>
-          </div>
-
           {/* Chofer */}
           <div>
-            <label className="text-sm text-[#93c6c1] block mb-1">Chofer *</label>
+            <label className="text-sm text-[#78716c] block mb-1">Conductor *</label>
             <select
               value={data.choferId}
               onChange={(e) => handleChange("choferId", e.target.value)}
-              className="w-full px-4 py-2 rounded-lg border border-[#23454e] bg-[#132f34] text-gray-200 focus:ring-2 focus:ring-[#36b6b0]"
+              className="w-full px-4 py-2 rounded-lg border border-[#d6d3d1] bg-[#ffffff] text-stone-800 focus:ring-2 focus:ring-[#c62828]"
             >
               <option value="">Seleccionar chofer</option>
-              {choferes.map((ch: any) => (
+              {choferes.map((ch) => (
                 <option key={ch._id} value={ch._id}>
                   {ch.nombre} {ch.apellido}
                 </option>
@@ -140,16 +296,16 @@ export default function EditViajePage() {
 
           {/* Vehículo */}
           <div>
-            <label className="text-sm text-[#93c6c1] block mb-1">Vehículo *</label>
+            <label className="text-sm text-[#78716c] block mb-1">Bus *</label>
             <select
               value={data.vehiculoId || ""}
               onChange={(e) => handleChange("vehiculoId", e.target.value)}
-              className="w-full px-4 py-2 rounded-lg border border-[#23454e] bg-[#132f34] text-gray-200 focus:ring-2 focus:ring-[#36b6b0]"
+              className="w-full px-4 py-2 rounded-lg border border-[#d6d3d1] bg-[#ffffff] text-stone-800 focus:ring-2 focus:ring-[#c62828]"
             >
               <option value="">Seleccionar vehículo</option>
               {vehiculos
-                .filter((v: any) => v.estado === "OPERATIVO")
-                .map((v: any) => (
+                .filter((v) => v.estado === "OPERATIVO")
+                .map((v) => (
                   <option key={v._id} value={v._id}>
                     {v.nombre} ({v.patente ?? "sin patente"})
                   </option>
@@ -157,46 +313,72 @@ export default function EditViajePage() {
             </select>
           </div>
 
-          {/* Origen y destino */}
           <div className="grid md:grid-cols-2 gap-4">
             <div>
-              <label className="text-sm text-[#93c6c1] block mb-1">Origen *</label>
+              <label className="text-sm text-[#78716c] block mb-1">Fecha de salida</label>
               <input
-                type="text"
-                value={data.origen}
-                onChange={(e) => handleChange("origen", e.target.value)}
-                className="w-full px-4 py-2 rounded-lg border border-[#23454e] bg-[#132f34] text-gray-200 focus:ring-2 focus:ring-[#36b6b0]"
+                type="date"
+                value={data.fecha ?? ""}
+                onChange={(e) => handleChange("fecha", e.target.value)}
+                className="w-full px-4 py-2 rounded-lg border border-[#d6d3d1] bg-white text-stone-800 focus:ring-2 focus:ring-[#c62828]"
               />
             </div>
             <div>
-              <label className="text-sm text-[#93c6c1] block mb-1">Destino *</label>
+              <label className="text-sm text-[#78716c] block mb-1">Hora de salida</label>
               <input
-                type="text"
-                value={data.destino}
-                onChange={(e) => handleChange("destino", e.target.value)}
-                className="w-full px-4 py-2 rounded-lg border border-[#23454e] bg-[#132f34] text-gray-200 focus:ring-2 focus:ring-[#36b6b0]"
+                type="time"
+                value={data.horaSalida ?? ""}
+                onChange={(e) => handleChange("horaSalida", e.target.value)}
+                className="w-full px-4 py-2 rounded-lg border border-[#d6d3d1] bg-white text-stone-800 focus:ring-2 focus:ring-[#c62828]"
               />
             </div>
           </div>
 
-          {/* Distancia */}
+          {/* Origen y destino */}
+          <div className="grid md:grid-cols-2 gap-4">
+            <div>
+              <label className="text-sm text-[#78716c] block mb-1">Origen *</label>
+              <input
+                type="text"
+                value={data.origen}
+                onChange={(e) => handleChange("origen", e.target.value)}
+                className="w-full px-4 py-2 rounded-lg border border-[#d6d3d1] bg-[#ffffff] text-stone-800 focus:ring-2 focus:ring-[#c62828]"
+              />
+            </div>
+            <div>
+              <label className="text-sm text-[#78716c] block mb-1">Destino *</label>
+              <input
+                type="text"
+                value={data.destino}
+                onChange={(e) => handleChange("destino", e.target.value)}
+                className="w-full px-4 py-2 rounded-lg border border-[#d6d3d1] bg-[#ffffff] text-stone-800 focus:ring-2 focus:ring-[#c62828]"
+              />
+            </div>
+          </div>
+
+          {/* Precio fijo */}
           <div>
-            <label className="text-sm text-[#93c6c1] block mb-1">Distancia (km)</label>
+            <label className="text-sm text-[#78716c] block mb-1">Precio base por pasaje (Bs) *</label>
             <input
               type="number"
-              value={data.distanciaKm}
-              onChange={(e) => handleChange("distanciaKm", Number(e.target.value))}
-              className="w-full px-4 py-2 rounded-lg border border-[#23454e] bg-[#132f34] text-gray-200 focus:ring-2 focus:ring-[#36b6b0]"
+              min="0.01"
+              step="0.01"
+              value={data.precioPasaje ?? ""}
+              onChange={(e) => handleChange("precioPasaje", e.target.value)}
+              className="w-full px-4 py-2 rounded-lg border border-[#d6d3d1] bg-[#ffffff] text-stone-800 focus:ring-2 focus:ring-[#c62828]"
+              required
             />
           </div>
 
           {/* Estado */}
           <div>
-            <label className="text-sm text-[#93c6c1] block mb-1">Estado *</label>
+            <label className="text-sm text-[#78716c] block mb-1">Estado *</label>
             <select
               value={data.estado}
-              onChange={(e) => handleChange("estado", e.target.value)}
-              className="w-full px-4 py-2 rounded-lg border border-[#23454e] bg-[#132f34] text-gray-200 focus:ring-2 focus:ring-[#36b6b0]"
+              onChange={(e) =>
+                handleChange("estado", e.target.value as ViajeFormData["estado"])
+              }
+              className="w-full px-4 py-2 rounded-lg border border-[#d6d3d1] bg-[#ffffff] text-stone-800 focus:ring-2 focus:ring-[#c62828]"
             >
               <option value="PENDIENTE">PENDIENTE</option>
               <option value="EN_CURSO">EN CURSO</option>
@@ -208,20 +390,12 @@ export default function EditViajePage() {
           {/* Botones de acción */}
           <div className="flex justify-end gap-3 pt-4">
             <button
-              type="button"
-              onClick={handleEliminar}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-red-600 hover:bg-red-700 text-white font-semibold"
-            >
-              <Trash2 size={18} /> Eliminar
-            </button>
-
-            <button
               type="submit"
-              disabled={loading}
+              disabled={loading || Boolean(viaje?.archivadoEn)}
               className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg font-semibold transition ${
-                loading
-                  ? "bg-[#24474d] cursor-not-allowed"
-                  : "bg-[#36b6b0] hover:bg-[#2ca6a4] text-white"
+                loading || viaje?.archivadoEn
+                  ? "bg-stone-300 cursor-not-allowed text-stone-600"
+                  : "bg-[#c62828] hover:bg-[#b91c1c] text-white"
               }`}
             >
               <Save size={18} /> {loading ? "Guardando..." : "Guardar cambios"}

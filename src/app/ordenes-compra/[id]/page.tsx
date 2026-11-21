@@ -7,9 +7,9 @@ import { DownloadOcPdfButton } from "../../../components/DownloadOcPdfButton";
 
 // 🔑 Formato moneda argentino
 const moneyFmt = (moneda: string) =>
-  new Intl.NumberFormat("es-AR", {
+  new Intl.NumberFormat("es-BO", {
     style: "currency",
-    currency: moneda || "ARS",
+    currency: moneda || "BOB",
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   });
@@ -20,8 +20,8 @@ export default function OCDetail() {
 
   if (!data)
     return (
-      // Fondo principal: Usamos el color oscuro `#0b1618`
-      <div className="min-h-screen bg-[#0b1618] text-[#e6f6f7] p-6 flex items-center justify-center">
+      // Fondo principal: Usamos el color oscuro `#faf9f7`
+      <div className="min-h-screen bg-[#faf9f7] text-[#292524] p-6 flex items-center justify-center">
         Cargando...
       </div>
     );
@@ -32,19 +32,19 @@ export default function OCDetail() {
   const grand = oc.totalGeneral;
 
   return (
-    // Fondo principal: Usamos el color oscuro `#0b1618`
-    <div className="min-h-screen bg-[#0b1618] text-gray-100 p-6 space-y-6">
+    // Fondo principal: Usamos el color oscuro `#faf9f7`
+    <div className="min-h-screen bg-[#faf9f7] text-stone-800 p-6 space-y-6">
       {/* Encabezado de la vista */}
       <div className="flex items-center justify-between max-w-5xl mx-auto">
-        <h1 className="text-2xl font-bold text-[#e6f6f7]">Orden de compra</h1>
+        <h1 className="text-2xl font-bold text-[#292524]">Orden de compra</h1>
         {/* El componente DownloadOcPdfButton queda tal cual para no modificar la funcionalidad */}
         <DownloadOcPdfButton oc={oc as any} items={items as any[]} />
       </div>
 
-      {/* Datos principales - Usamos el color de caja/fondo secundario: `#11292e` */}
-      <div className="max-w-5xl mx-auto grid md:grid-cols-3 gap-3 border border-[#1e3c42] rounded-xl p-4 bg-[#11292e] shadow-lg">
+      {/* Datos principales - Usamos el color de caja/fondo secundario: `#ffffff` */}
+      <div className="max-w-5xl mx-auto grid md:grid-cols-3 gap-3 border border-[#e7e5e4] rounded-xl p-4 bg-[#ffffff] shadow-lg">
         <Info label="N° OC" value={oc.numeroOrden} />
-        <Info label="Fecha" value={new Date(oc.fechaOrden).toLocaleDateString("es-AR")} />
+        <Info label="Fecha" value={new Date(oc.fechaOrden).toLocaleDateString("es-BO")} />
         <Info label="Estado" value={oc.estado} />
         <Info label="Proveedor" value={oc.proveedorNombre} />
         <Info label="Depósito destino" value={oc.depositoNombre} />
@@ -52,17 +52,17 @@ export default function OCDetail() {
           label="Plazo de entrega"
           value={
             oc.fechaEsperada
-              ? new Date(oc.fechaEsperada).toLocaleDateString("es-AR")
+              ? new Date(oc.fechaEsperada).toLocaleDateString("es-BO")
               : "—"
           }
         />
       </div>
 
-      {/* Tabla de ítems - Usamos el color de caja/fondo secundario: `#11292e` */}
-      <div className="max-w-5xl mx-auto rounded-xl border border-[#1e3c42] overflow-hidden bg-[#11292e] shadow-lg">
+      {/* Tabla de ítems - Usamos el color de caja/fondo secundario: `#ffffff` */}
+      <div className="max-w-5xl mx-auto rounded-xl border border-[#e7e5e4] overflow-hidden bg-[#ffffff] shadow-lg">
         <table className="w-full text-sm">
           {/* Encabezado de la tabla ajustado */}
-          <thead className="bg-[#1e3c42] text-[#d2e6e9]">
+          <thead className="bg-[#e7e5e4] text-[#d2e6e9]">
             <tr>
               <th className="p-3 text-left">Cantidad</th>
               <th className="p-3 text-left">Descripción</th>
@@ -80,11 +80,11 @@ export default function OCDetail() {
                 <tr 
                   key={String(it._id)} 
                   // Borde y hover ajustados a la nueva gama de colores
-                  className="border-t border-[#1e3c42] hover:bg-[#1e3c42] transition"
+                  className="border-t border-[#e7e5e4] hover:bg-[#e7e5e4] transition"
                 >
                   <td className="p-3">{it.cantidadPedida}</td>
                   {/* Color de texto para la descripción ajustado */}
-                  <td className="p-3 text-gray-300">{it.descripcion}</td> 
+                  <td className="p-3 text-stone-600">{it.descripcion}</td>
                   <td className="p-3 text-right">
                     {moneyFmt(oc.moneda).format(it.precioUnitario)}
                   </td>
@@ -96,7 +96,7 @@ export default function OCDetail() {
             })}
           </tbody>
           {/* Pie de tabla (tfoot) ajustado */}
-          <tfoot className="bg-[#1e3c42] text-[#d2e6e9]">
+          <tfoot className="bg-[#e7e5e4] text-[#d2e6e9]">
             <tr>
               <td colSpan={2} />
               <td className="p-3 text-right font-medium">Subtotal</td>
@@ -127,8 +127,8 @@ function Info({ label, value }: { label: string; value: string }) {
   return (
     <div>
       {/* Color de etiqueta ajustado */}
-      <div className="text-xs uppercase tracking-wide text-gray-400">{label}</div>
-      <div className="text-sm text-[#e6f6f7]">{value}</div>
+      <div className="text-xs uppercase tracking-wide text-stone-600">{label}</div>
+      <div className="text-sm text-[#292524]">{value}</div>
     </div>
   );
 }

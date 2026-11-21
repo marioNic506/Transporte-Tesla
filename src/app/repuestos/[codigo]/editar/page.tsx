@@ -94,20 +94,20 @@ export default function EditarRepuestoPage({
   // Estados de carga
   if (repuesto === undefined)
     return (
-      <main className="min-h-screen bg-[#1b3a3f] text-[#e6f6f7] p-6 flex items-center justify-center">
-        <div className="h-24 w-1/2 max-w-xl rounded-xl bg-[#24474d] border border-[#2f6368] animate-pulse" />
+      <main className="min-h-screen bg-[#faf9f7] text-[#292524] p-6 flex items-center justify-center">
+        <div className="h-24 w-1/2 max-w-xl rounded-xl bg-[#ffffff] border border-[#d6d3d1] animate-pulse" />
       </main>
     );
   if (repuesto === null)
     return (
-      <main className="min-h-screen bg-[#1b3a3f] text-[#e6f6f7] p-6 flex items-center justify-center">
-        <p className="text-[#b7e2de]">No se encontró el repuesto.</p>
+      <main className="min-h-screen bg-[#faf9f7] text-[#292524] p-6 flex items-center justify-center">
+        <p className="text-[#57534e]">No se encontró el repuesto.</p>
       </main>
     );
 
   return (
-    <main className="min-h-screen bg-[#1b3a3f] text-[#e6f6f7] p-6">
-      <article className="max-w-3xl mx-auto bg-[#24474d] rounded-xl border border-[#2f6368] p-6 shadow-sm">
+    <main className="min-h-screen bg-[#faf9f7] text-[#292524] p-6">
+      <article className="max-w-3xl mx-auto bg-[#ffffff] rounded-xl border border-[#d6d3d1] p-6 shadow-sm">
         <h1 className="text-2xl font-bold mb-6">✏️ Editar repuesto</h1>
 
         <form onSubmit={handleSubmit} className="flex flex-col gap-5">
@@ -154,7 +154,7 @@ export default function EditarRepuestoPage({
             />
             <SelectVehiculo
               valueName={form.vehiculo}
-              marcaId={marcaId ?? null}
+              marcaNombre={form.marca}
               onPick={(nombre, id) => {
                 setForm((p) => ({ ...p, vehiculo: nombre }));
                 setVehiculoId(id);
@@ -180,7 +180,7 @@ export default function EditarRepuestoPage({
             <button
               type="button"
               onClick={() => router.back()}
-              className="px-4 py-2 rounded-lg border border-[#2f6368] bg-[#2b5a60] hover:bg-[#2f6368] text-[#e6f6f7]"
+              className="px-4 py-2 rounded-lg border border-[#d6d3d1] bg-[#e7e5e4] hover:bg-[#d6d3d1] text-[#292524]"
             >
               Cancelar
             </button>
@@ -188,7 +188,7 @@ export default function EditarRepuestoPage({
               type="submit"
               disabled={loading}
               className={`px-6 py-2.5 rounded-lg text-white font-semibold shadow transition ${
-                loading ? "bg-gray-400" : "bg-[#2ca6a4] hover:bg-[#249390]"
+                loading ? "bg-gray-400" : "bg-[#b91c1c] hover:bg-[#991b1b]"
               }`}
             >
               {loading ? "Guardando..." : "Guardar cambios"}
@@ -213,7 +213,7 @@ function Field({
 }) {
   return (
     <div className={`flex flex-col flex-1 min-w-[220px] ${className}`}>
-      <label className="text-sm font-medium text-[#b7e2de] mb-1">
+      <label className="text-sm font-medium text-[#57534e] mb-1">
         {label}
       </label>
       {children}
@@ -231,13 +231,13 @@ function Input({
       type={type}
       {...props}
       className={[
-        "border border-[#2c5a60]",
-        "bg-[#24474d]",
-        "text-gray-100",
-        "placeholder-gray-400",
+        "border border-[#d6d3d1]",
+        "bg-[#ffffff]",
+        "text-stone-800",
+        "placeholder-stone-500",
         "caret-current",
         "rounded-lg px-3 py-2 w-full text-sm shadow-sm",
-        "focus:ring-2 focus:ring-[#36b6b0] focus:outline-none",
+        "focus:ring-2 focus:ring-[#c62828] focus:outline-none",
         className,
       ].join(" ")}
     />
@@ -252,13 +252,13 @@ function Textarea({
     <textarea
       {...props}
       className={[
-        "border border-[#2c5a60]",
-        "bg-[#24474d]",
-        "text-gray-100",
-        "placeholder-gray-400",
+        "border border-[#d6d3d1]",
+        "bg-[#ffffff]",
+        "text-stone-800",
+        "placeholder-stone-500",
         "caret-current",
         "rounded-lg px-3 py-2 w-full text-sm shadow-sm",
-        "focus:ring-2 focus:ring-[#36b6b0] focus:outline-none",
+        "focus:ring-2 focus:ring-[#c62828] focus:outline-none",
         "resize-y",
         className,
       ].join(" ")}

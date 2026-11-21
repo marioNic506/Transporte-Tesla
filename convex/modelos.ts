@@ -1,6 +1,6 @@
 // convex/modelos.ts
 import { v } from "convex/values";
-import { query, mutation } from "./_generated/server";
+import { adminMutation as mutation, fleetCatalogQuery as query } from "./authz";
 import { norm, slugify, now } from "./_lib";
 
 export const buscar = query({
@@ -23,7 +23,20 @@ export const buscar = query({
 
     const page = items.slice(0, limit);
     const nextCursor = page.length ? page[page.length - 1]._id : undefined;
-    return { items: page, nextCursor };
+    const itemsConReferencias = await Promise.all(
+      page.map(async (modelo) => {
+        const [marca, vehiculo] = await Promise.all([
+          ctx.db.get(modelo.marcaId),
+          ctx.db.get(modelo.vehiculoId),
+        ]);
+        return {
+          ...modelo,
+          marcaNombre: marca?.nombre ?? "—",
+          vehiculoNombre: vehiculo?.nombre ?? "—",
+        };
+      }),
+    );
+    return { items: itemsConReferencias, nextCursor };
   },
 });
 

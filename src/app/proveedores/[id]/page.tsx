@@ -13,23 +13,23 @@ export default function ProveedorDetallePage() {
 
   if (!proveedor) {
     return (
-      // Fondo principal: Usamos el color oscuro `#0b1618`
-      <div className="min-h-screen bg-[#0b1618] text-[#e6f6f7] p-6 flex items-center justify-center">
+      // Fondo principal: Usamos el color oscuro `#faf9f7`
+      <div className="min-h-screen bg-[#faf9f7] text-[#292524] p-6 flex items-center justify-center">
         Cargando...
       </div>
     );
   }
 
   return (
-    // Fondo principal: Usamos el color oscuro `#0b1618`
-    <div className="min-h-screen bg-[#0b1618] text-gray-100 p-6 space-y-6">
+    // Fondo principal: Usamos el color oscuro `#faf9f7`
+    <div className="min-h-screen bg-[#faf9f7] text-stone-800 p-6 space-y-6">
       <div className="flex items-center justify-between max-w-4xl mx-auto">
-        <h1 className="text-2xl font-bold text-[#e6f6f7]">{proveedor.nombre}</h1>
+        <h1 className="text-2xl font-bold text-[#292524]">{proveedor.nombre}</h1>
         <div className="flex items-center gap-3">
           {/* Botón Editar - mantiene el color de acento teal */}
           <Link
             href={`/proveedores/${String(proveedor._id)}/editar`}
-            className="px-3 py-1.5 rounded-lg bg-[#36b6b0] hover:bg-[#2ca6a4] text-white text-xs font-medium transition"
+            className="px-3 py-1.5 rounded-lg bg-[#c62828] hover:bg-[#b91c1c] text-white text-xs font-medium transition"
           >
             Editar
           </Link>
@@ -45,7 +45,7 @@ export default function ProveedorDetallePage() {
           ) : (
             <button
               onClick={() => activar({ id: proveedor._id })}
-              className="px-3 py-1.5 rounded-lg bg-[#36b6b0] hover:bg-[#2ca6a4] text-white text-xs font-medium transition"
+              className="px-3 py-1.5 rounded-lg bg-[#c62828] hover:bg-[#b91c1c] text-white text-xs font-medium transition"
             >
               Activar
             </button>
@@ -54,21 +54,21 @@ export default function ProveedorDetallePage() {
           {/* Botón Volver - Usamos el estilo de caja/fondo secundario para coherencia */}
           <Link 
             href="/proveedores" 
-            className="px-3 py-1.5 rounded-lg border border-[#1e3c42] bg-[#11292e] hover:bg-[#1e3c42] text-white text-xs font-medium transition"
+            className="px-3 py-1.5 rounded-lg border border-[#e7e5e4] bg-[#ffffff] hover:bg-[#e7e5e4] text-stone-800 text-xs font-medium transition"
           >
             Volver
           </Link>
         </div>
       </div>
 
-      {/* Contenedor principal de la información - Usamos el color de caja/fondo secundario: `#11292e` */}
-      <div className="max-w-4xl mx-auto bg-[#11292e] border border-[#1e3c42] rounded-xl p-6 shadow-lg">
+      {/* Contenedor principal de la información - Usamos el color de caja/fondo secundario: `#ffffff` */}
+      <div className="max-w-4xl mx-auto bg-[#ffffff] border border-[#e7e5e4] rounded-xl p-6 shadow-lg">
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Info label="Contacto" value={proveedor.contacto_principal} />
           <Info label="Teléfono" value={proveedor.telefono} />
           <Info label="Email" value={proveedor.email} />
           <Info label="Dirección" value={proveedor.direccion} />
-          <Info label="CUIT" value={proveedor.cuit ?? "-"} />
+          <Info label="NIT" value={proveedor.cuit ?? "-"} />
           <Info label="Estado" value={proveedor.activo ? "Activo" : "Inactivo"} />
           <Info
             label="Reputación"
@@ -87,9 +87,9 @@ function Info({ label, value }: { label: string; value: string }) {
   return (
     <div>
       {/* Color de etiqueta ajustado */}
-      <div className="text-xs uppercase tracking-wide text-gray-400">{label}</div>
+      <div className="text-xs uppercase tracking-wide text-stone-600">{label}</div>
       {/* Color de valor ajustado para contraste */}
-      <div className="text-sm text-[#e6f6f7]">{value}</div>
+      <div className="text-sm text-[#292524]">{value}</div>
     </div>
   );
 }

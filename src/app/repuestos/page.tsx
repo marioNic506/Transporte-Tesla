@@ -64,8 +64,8 @@ export default function RepuestosPage() {
   }, [list, buscar, marcaFiltro, modeloFiltro, categoriaFiltro, vehiculoFiltro]);
 
   return (
-    // Fondo principal: Usamos el color oscuro `#0b1618`
-    <div className="min-h-screen bg-[#0b1618] p-6 space-y-4 text-gray-100">
+    // Fondo principal: Usamos el color oscuro `#faf9f7`
+    <div className="min-h-screen bg-[#faf9f7] p-6 space-y-4 text-stone-800">
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-semibold text-white">📦 Repuestos</h1>
@@ -73,14 +73,14 @@ export default function RepuestosPage() {
           {/* Botón Asignar Repuesto (teal/acento) */}
           <Link
             href="/repuestos/asignar"
-            className="px-4 py-2 rounded-lg bg-[#36b6b0] hover:bg-[#2ca6a4] text-white font-semibold transition shadow-md"
+            className="px-4 py-2 rounded-lg bg-[#c62828] hover:bg-[#b91c1c] text-white font-semibold transition shadow-md"
           >
             Asignar Repuesto
           </Link>
           {/* Botón Nuevo Repuesto (teal/acento) */}
           <Link
             href="/repuestos/nuevo"
-            className="px-4 py-2 rounded-lg bg-[#36b6b0] hover:bg-[#2ca6a4] text-white font-semibold transition shadow-md"
+            className="px-4 py-2 rounded-lg bg-[#c62828] hover:bg-[#b91c1c] text-white font-semibold transition shadow-md"
           >
             Nuevo Repuesto
           </Link>
@@ -88,20 +88,20 @@ export default function RepuestosPage() {
       </div>
 
       {/* Buscador + filtros */}
-      <div className="flex flex-wrap gap-3 items-center p-4 rounded-xl bg-[#11292e] border border-[#1e3c42] shadow-lg">
+      <div className="flex flex-wrap gap-3 items-center p-4 rounded-xl bg-[#ffffff] border border-[#e7e5e4] shadow-lg">
         {/* Buscador */}
         <input
           value={buscar}
           onChange={(e) => setBuscar(e.target.value)}
           placeholder="Buscar..."
           // Input ajustado para la estética oscura
-          className="px-3 py-2 text-sm rounded-lg border border-[#1e3c42] bg-[#1a3035] text-white min-w-[250px] placeholder-gray-400 focus:ring-2 focus:ring-[#36b6b0] outline-none"
+          className="px-3 py-2 text-sm rounded-lg border border-[#e7e5e4] bg-[#fef2f2] text-stone-800 min-w-[250px] placeholder-stone-500 focus:ring-2 focus:ring-[#c62828] outline-none"
         />
         {buscar && (
           <button
             onClick={() => setBuscar("")}
             // Botón Limpiar ajustado
-            className="px-3 py-2 text-sm rounded-lg border border-[#1e3c42] bg-[#1a3035] hover:bg-[#1e3c42] text-gray-300 transition"
+            className="px-3 py-2 text-sm rounded-lg border border-[#e7e5e4] bg-[#fef2f2] hover:bg-[#e7e5e4] text-stone-600 transition"
           >
             Limpiar
           </button>
@@ -111,7 +111,7 @@ export default function RepuestosPage() {
         <select
           value={marcaFiltro}
           onChange={(e) => setMarcaFiltro(e.target.value)}
-          className="px-3 py-2 rounded-lg border border-[#1e3c42] bg-[#1a3035] text-gray-300 text-sm focus:ring-2 focus:ring-[#36b6b0] outline-none"
+          className="px-3 py-2 rounded-lg border border-[#e7e5e4] bg-[#fef2f2] text-stone-600 text-sm focus:ring-2 focus:ring-[#c62828] outline-none"
         >
           <option value="">Todas las marcas</option>
           {marcas.map((m) => (
@@ -124,7 +124,7 @@ export default function RepuestosPage() {
         <select
           value={modeloFiltro}
           onChange={(e) => setModeloFiltro(e.target.value)}
-          className="px-3 py-2 rounded-lg border border-[#1e3c42] bg-[#1a3035] text-gray-300 text-sm focus:ring-2 focus:ring-[#36b6b0] outline-none"
+          className="px-3 py-2 rounded-lg border border-[#e7e5e4] bg-[#fef2f2] text-stone-600 text-sm focus:ring-2 focus:ring-[#c62828] outline-none"
         >
           <option value="">Todos los modelos</option>
           {modelos.map((m) => (
@@ -137,7 +137,7 @@ export default function RepuestosPage() {
         <select
           value={categoriaFiltro}
           onChange={(e) => setCategoriaFiltro(e.target.value)}
-          className="px-3 py-2 rounded-lg border border-[#1e3c42] bg-[#1a3035] text-gray-300 text-sm focus:ring-2 focus:ring-[#36b6b0] outline-none"
+          className="px-3 py-2 rounded-lg border border-[#e7e5e4] bg-[#fef2f2] text-stone-600 text-sm focus:ring-2 focus:ring-[#c62828] outline-none"
         >
           <option value="">Todas las categorías</option>
           {categorias.map((c) => (
@@ -150,7 +150,7 @@ export default function RepuestosPage() {
         <select
           value={vehiculoFiltro}
           onChange={(e) => setVehiculoFiltro(e.target.value)}
-          className="px-3 py-2 rounded-lg border border-[#1e3c42] bg-[#1a3035] text-gray-300 text-sm focus:ring-2 focus:ring-[#36b6b0] outline-none"
+          className="px-3 py-2 rounded-lg border border-[#e7e5e4] bg-[#fef2f2] text-stone-600 text-sm focus:ring-2 focus:ring-[#c62828] outline-none"
         >
           <option value="">Todos los vehículos</option>
           {vehiculos.map((v) => (
@@ -162,11 +162,11 @@ export default function RepuestosPage() {
       </div>
 
       {/* Tabla con scroll */}
-      <div className="rounded-xl border border-[#1e3c42] overflow-hidden bg-[#11292e] shadow-lg">
+      <div className="rounded-xl border border-[#e7e5e4] overflow-hidden bg-[#ffffff] shadow-lg">
         <div className="max-h-[600px] overflow-y-auto">
           <table className="w-full text-sm">
             {/* Encabezado de la tabla */}
-            <thead className="bg-[#1e3c42] sticky top-0 z-10 text-gray-300">
+            <thead className="bg-[#e7e5e4] sticky top-0 z-10 text-stone-600">
               <tr>
                 <th className="p-3 text-left">Código</th>
                 <th className="p-3 text-left">Nombre</th>
@@ -184,30 +184,30 @@ export default function RepuestosPage() {
                 <tr
                   key={r._id}
                   // Fila ajustada
-                  className="border-t border-[#1e3c42] hover:bg-[#1a3035] transition"
+                  className="border-t border-[#e7e5e4] hover:bg-[#fef2f2] transition"
                 >
                   <td className="p-3 font-medium text-white">{r.codigo}</td>
-                  <td className="p-3 text-gray-300">{r.nombre}</td>
-                  <td className="p-3 max-w-[280px] truncate text-gray-400" title={r.descripcion}>
+                  <td className="p-3 text-stone-600">{r.nombre}</td>
+                  <td className="p-3 max-w-[280px] truncate text-stone-600" title={r.descripcion}>
                     {r.descripcion}
                   </td>
-                  <td className="p-3 text-gray-400">{r.categoria}</td>
-                  <td className="p-3 text-gray-400">{r.vehiculo}</td>
-                  <td className="p-3 text-gray-400">{r.marca}</td>
-                  <td className="p-3 text-gray-400">{r.modeloCompatible}</td>
+                  <td className="p-3 text-stone-600">{r.categoria}</td>
+                  <td className="p-3 text-stone-600">{r.vehiculo}</td>
+                  <td className="p-3 text-stone-600">{r.marca}</td>
+                  <td className="p-3 text-stone-600">{r.modeloCompatible}</td>
                   
                   <td className="p-3">
                     <div className="flex gap-2 justify-end">
                       {/* Botón Ver (secundario) */}
                       <Link
-                        className="px-3 py-1.5 rounded-lg bg-[#1e3c42] hover:bg-[#2b5a60] text-gray-300 text-xs font-medium transition"
+                        className="px-3 py-1.5 rounded-lg bg-[#e7e5e4] hover:bg-[#e7e5e4] text-stone-600 text-xs font-medium transition"
                         href={`/repuestos/${r._id}`}
                       >
                         Ver
                       </Link>
                       {/* Botón Editar (teal/acento) */}
                       <Link
-                        className="px-3 py-1.5 rounded-lg bg-[#36b6b0] hover:bg-[#2ca6a4] text-white text-xs font-medium transition"
+                        className="px-3 py-1.5 rounded-lg bg-[#c62828] hover:bg-[#b91c1c] text-white text-xs font-medium transition"
                         href={`/repuestos/${r.codigo}/editar`}
                       >
                         Editar
@@ -225,7 +225,7 @@ export default function RepuestosPage() {
               ))}
               {filtered.length === 0 && (
                 <tr>
-                  <td colSpan={9} className="p-4 text-center text-gray-400">
+                  <td colSpan={9} className="p-4 text-center text-stone-600">
                     No se encontraron repuestos.
                   </td>
                 </tr>

@@ -1,5 +1,5 @@
 // ARCHIVO: convex/notasFinancieras.ts
-import { query, mutation } from "./_generated/server";
+import { adminQuery as query, adminMutation as mutation } from "./authz";
 import { v } from "convex/values";
 
 // =========================

@@ -50,7 +50,7 @@ export default function EditarMantenimientoPage() {
 
   if (!actual)
     return (
-      <div className="min-h-screen bg-[#0d1b1e] text-[#e8f8f8] flex items-center justify-center">
+      <div className="min-h-screen bg-[#faf9f7] text-[#292524] flex items-center justify-center">
         Cargando mantenimiento...
       </div>
     );
@@ -70,12 +70,12 @@ export default function EditarMantenimientoPage() {
   };
 
   return (
-    <div className="min-h-screen bg-[#0d1b1e] text-[#e8f8f8] p-8">
+    <div className="min-h-screen bg-[#faf9f7] text-[#292524] p-8">
       {/* HEADER */}
       <div className="flex items-center justify-between mb-6">
         <Link
           href="/mantenimientos"
-          className="flex items-center gap-2 text-[#36b6b0] hover:text-[#2ca6a4]"
+          className="flex items-center gap-2 text-[#c62828] hover:text-[#b91c1c]"
         >
           <ArrowLeft size={18} />
           Volver
@@ -86,14 +86,14 @@ export default function EditarMantenimientoPage() {
       {/* FORMULARIO */}
       <form
         onSubmit={onSubmit}
-        className="bg-[#11292e] border border-[#1e3c42] rounded-2xl p-8 shadow-lg max-w-2xl mx-auto space-y-6"
+        className="bg-[#ffffff] border border-[#e7e5e4] rounded-2xl p-8 shadow-lg max-w-2xl mx-auto space-y-6"
       >
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
           <Field label="Vehículo">
             <select
               value={form.vehiculoId}
               onChange={(e) => setForm({ ...form, vehiculoId: e.target.value })}
-              className="bg-[#0e2529] text-white rounded-lg p-2 w-full"
+              className="bg-[#f5f5f4] text-stone-800 rounded-lg p-2 w-full"
               disabled
             >
               <option value="">{actual.vehiculoNombre}</option>
@@ -105,7 +105,7 @@ export default function EditarMantenimientoPage() {
               type="text"
               value={form.tipo}
               onChange={(e) => setForm({ ...form, tipo: e.target.value })}
-              className="bg-[#0e2529] text-white rounded-lg p-2 w-full"
+              className="bg-[#f5f5f4] text-stone-800 rounded-lg p-2 w-full"
             />
           </Field>
 
@@ -114,7 +114,7 @@ export default function EditarMantenimientoPage() {
               type="date"
               value={form.fecha}
               onChange={(e) => setForm({ ...form, fecha: e.target.value })}
-              className="bg-[#0e2529] text-white rounded-lg p-2 w-full"
+              className="bg-[#f5f5f4] text-stone-800 rounded-lg p-2 w-full"
             />
           </Field>
 
@@ -123,7 +123,7 @@ export default function EditarMantenimientoPage() {
               type="number"
               value={form.costo}
               onChange={(e) => setForm({ ...form, costo: e.target.value })}
-              className="bg-[#0e2529] text-white rounded-lg p-2 w-full"
+              className="bg-[#f5f5f4] text-stone-800 rounded-lg p-2 w-full"
               placeholder="Ej: 45000"
             />
           </Field>
@@ -133,7 +133,7 @@ export default function EditarMantenimientoPage() {
           <textarea
             value={form.descripcion}
             onChange={(e) => setForm({ ...form, descripcion: e.target.value })}
-            className="bg-[#0e2529] text-white rounded-lg p-2 w-full h-28 resize-none"
+            className="bg-[#f5f5f4] text-stone-800 rounded-lg p-2 w-full h-28 resize-none"
             placeholder="Detalle del trabajo realizado..."
           />
         </Field>
@@ -142,7 +142,7 @@ export default function EditarMantenimientoPage() {
           <select
             value={form.estado}
             onChange={(e) => setForm({ ...form, estado: e.target.value })}
-            className="bg-[#0e2529] text-white rounded-lg p-2 w-full"
+            className="bg-[#f5f5f4] text-stone-800 rounded-lg p-2 w-full"
           >
             <option value="PENDIENTE">Pendiente</option>
             <option value="EN_CURSO">En curso</option>
@@ -152,7 +152,7 @@ export default function EditarMantenimientoPage() {
 
         <button
           type="submit"
-          className="flex items-center gap-2 px-5 py-2 bg-[#36b6b0] hover:bg-[#2ca6a4] text-white rounded-lg font-semibold transition"
+          className="flex items-center gap-2 px-5 py-2 bg-[#c62828] hover:bg-[#b91c1c] text-white rounded-lg font-semibold transition"
         >
           <Save size={18} />
           Guardar Cambios
@@ -166,7 +166,7 @@ export default function EditarMantenimientoPage() {
 function Field({ label, children }: any) {
   return (
     <div className="flex flex-col gap-1">
-      <label className="text-sm text-[#9ed1cd]">{label}</label>
+      <label className="text-sm text-[#78716c]">{label}</label>
       {children}
     </div>
   );

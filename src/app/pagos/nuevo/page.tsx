@@ -65,7 +65,7 @@ export default function NuevoPagoPage() {
     [pagos]
   );
 
-  // 🔹 Distribución de pagos simulada
+  // 🔹 Distribución de pagos
   function calcularDistribucion(facturas: any[], totalDisponible: number) {
     const resultado: { factura: any; aplicado: number; saldoFinal: number }[] = [];
     for (const f of facturas) {
@@ -107,13 +107,13 @@ export default function NuevoPagoPage() {
     if (diferencia > 1) {
       alert(
         `El total de los métodos de pago supera el total de facturas seleccionadas.\n\n` +
-          `Total facturas: ${totalSeleccionado.toLocaleString("es-AR", {
+          `Total facturas: ${totalSeleccionado.toLocaleString("es-BO", {
             style: "currency",
-            currency: "ARS",
+            currency: "BOB",
           })}\n` +
-          `Total métodos: ${totalPagos.toLocaleString("es-AR", {
+          `Total métodos: ${totalPagos.toLocaleString("es-BO", {
             style: "currency",
-            currency: "ARS",
+            currency: "BOB",
           })}`
       );
       return;
@@ -136,12 +136,12 @@ export default function NuevoPagoPage() {
 
   // 🔹 Render principal
   return (
-    <div className="min-h-screen bg-[#0b1618] p-6 space-y-8 text-gray-100">
+    <div className="min-h-screen bg-[#faf9f7] p-6 space-y-8 text-stone-800">
       <h1 className="text-2xl font-bold text-white">Nuevo Pago</h1>
 
       {/* 🔍 Proveedor con búsqueda/autocomplete */}
       <div className="space-y-2 relative max-w-xl">
-        <label className="text-sm text-gray-400">Proveedor</label>
+        <label className="text-sm text-stone-600">Proveedor</label>
         <input
           type="text"
           className="inp"
@@ -155,7 +155,7 @@ export default function NuevoPagoPage() {
           onBlur={() => setTimeout(() => setFocusProveedor(false), 200)}
         />
         {(focusProveedor || searchProveedor.length > 0) && (
-          <div className="absolute z-10 bg-[#1a3035] border border-[#1e3c42] rounded-xl mt-1 w-full max-h-40 overflow-y-auto shadow-xl">
+          <div className="absolute z-10 bg-[#fef2f2] border border-[#e7e5e4] rounded-xl mt-1 w-full max-h-40 overflow-y-auto shadow-xl">
             {proveedoresFiltrados.map((p) => (
               <div
                 key={p._id}
@@ -165,7 +165,7 @@ export default function NuevoPagoPage() {
                   setFacturasSel([]);
                   setFocusProveedor(false);
                 }}
-                className="px-3 py-2 hover:bg-[#1e3c42] cursor-pointer text-gray-200"
+                className="px-3 py-2 hover:bg-[#e7e5e4] cursor-pointer text-stone-800"
               >
                 {p.nombre}
               </div>
@@ -179,9 +179,9 @@ export default function NuevoPagoPage() {
 
       {/* 🧾 Facturas pendientes */}
       {proveedorId && (
-        <div className="rounded-xl border border-[#1e3c42] overflow-hidden bg-[#11292e] shadow-lg max-w-4xl">
+        <div className="rounded-xl border border-[#e7e5e4] overflow-hidden bg-[#ffffff] shadow-lg max-w-4xl">
           <table className="w-full text-sm">
-            <thead className="bg-[#1e3c42] text-gray-300">
+            <thead className="bg-[#e7e5e4] text-stone-600">
               <tr>
                 <th className="p-3 w-10"></th>
                 <th className="p-3 text-left">Factura</th>
@@ -189,9 +189,9 @@ export default function NuevoPagoPage() {
                 <th className="p-3 text-right">Saldo</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#1e3c42]">
+            <tbody className="divide-y divide-[#e7e5e4]">
               {pendientes.map((f: any) => (
-                <tr key={f._id} className="hover:bg-[#1a3035]">
+                <tr key={f._id} className="hover:bg-[#fef2f2]">
                   <td className="p-3 text-center">
                     <input
                       type="checkbox"
@@ -208,20 +208,20 @@ export default function NuevoPagoPage() {
                   <td className="p-3 font-medium text-white">
                     {f.sucursal}-{f.numero}
                   </td>
-                  <td className="p-3 text-gray-400">
-                    {new Date(f.fecha).toLocaleDateString("es-AR")}
+                  <td className="p-3 text-stone-600">
+                    {new Date(f.fecha).toLocaleDateString("es-BO")}
                   </td>
-                  <td className="p-3 text-right font-medium text-gray-300">
-                    {f.saldo.toLocaleString("es-AR", {
+                  <td className="p-3 text-right font-medium text-stone-600">
+                    {f.saldo.toLocaleString("es-BO", {
                       style: "currency",
-                      currency: "ARS",
+                      currency: "BOB",
                     })}
                   </td>
                 </tr>
               ))}
               {pendientes.length === 0 && (
                 <tr>
-                  <td colSpan={4} className="p-4 text-center text-gray-400">
+                  <td colSpan={4} className="p-4 text-center text-stone-600">
                     No hay facturas pendientes para este proveedor.
                   </td>
                 </tr>
@@ -238,7 +238,7 @@ export default function NuevoPagoPage() {
 
           {/* Selector de combo */}
           <div>
-            <label className="text-sm text-gray-400">Combo de métodos</label>
+            <label className="text-sm text-stone-600">Combo de métodos</label>
             <select
               onChange={(e) => {
                 const combo = combos.find((c) => c._id === e.target.value);
@@ -318,28 +318,28 @@ export default function NuevoPagoPage() {
 
           <button
             onClick={() => setPagos([...pagos, { medio: "EFECTIVO", importe: 0 }])}
-            className="px-3 py-1 rounded-lg bg-[#36b6b0] hover:bg-[#2ca6a4] text-white font-medium transition"
+            className="px-3 py-1 rounded-lg bg-[#c62828] hover:bg-[#b91c1c] text-white font-medium transition"
           >
             + Agregar método
           </button>
 
           {/* Totales */}
-          <div className="mt-6 p-4 bg-[#1a3035] border border-[#1e3c42] rounded-xl shadow-inner">
+          <div className="mt-6 p-4 bg-[#fef2f2] border border-[#e7e5e4] rounded-xl shadow-inner">
             <div className="flex justify-between text-lg font-semibold">
               <span>Total seleccionado</span>
               <span className="text-emerald-400">
-                {totalSeleccionado.toLocaleString("es-AR", {
+                {totalSeleccionado.toLocaleString("es-BO", {
                   style: "currency",
-                  currency: "ARS",
+                  currency: "BOB",
                 })}
               </span>
             </div>
-            <div className="flex justify-between text-sm mt-2 text-gray-400">
+            <div className="flex justify-between text-sm mt-2 text-stone-600">
               <span>Total métodos</span>
               <span>
-                {totalPagos.toLocaleString("es-AR", {
+                {totalPagos.toLocaleString("es-BO", {
                   style: "currency",
-                  currency: "ARS",
+                  currency: "BOB",
                 })}
               </span>
             </div>
@@ -351,9 +351,9 @@ export default function NuevoPagoPage() {
       {distribucion.length > 0 && (
         <div className="space-y-2 max-w-4xl">
           <h2 className="font-medium text-lg text-white">Distribución del pago</h2>
-          <div className="rounded-xl border border-[#1e3c42] overflow-hidden bg-[#11292e] shadow-lg">
+          <div className="rounded-xl border border-[#e7e5e4] overflow-hidden bg-[#ffffff] shadow-lg">
             <table className="w-full text-sm">
-              <thead className="bg-[#1e3c42] text-gray-300">
+              <thead className="bg-[#e7e5e4] text-stone-600">
                 <tr>
                   <th className="p-3 text-left">Factura</th>
                   <th className="p-3 text-right">Saldo inicial</th>
@@ -361,31 +361,31 @@ export default function NuevoPagoPage() {
                   <th className="p-3 text-right">Saldo final</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#1e3c42]">
+              <tbody className="divide-y divide-[#e7e5e4]">
                 {distribucion.map((d, i) => (
-                  <tr key={i} className="hover:bg-[#1a3035]">
+                  <tr key={i} className="hover:bg-[#fef2f2]">
                     <td className="p-3 font-medium text-white">
                       {d.factura.sucursal}-{d.factura.numero}
                     </td>
-                    <td className="p-3 text-right text-gray-400">
-                      {d.factura.saldo.toLocaleString("es-AR", {
+                    <td className="p-3 text-right text-stone-600">
+                      {d.factura.saldo.toLocaleString("es-BO", {
                         style: "currency",
-                        currency: "ARS",
+                        currency: "BOB",
                       })}
                     </td>
                     <td className="p-3 text-right text-emerald-400 font-medium">
-                      {d.aplicado.toLocaleString("es-AR", {
+                      {d.aplicado.toLocaleString("es-BO", {
                         style: "currency",
-                        currency: "ARS",
+                        currency: "BOB",
                       })}
                     </td>
                     <td
                       className="p-3 text-right font-medium"
                       style={{ color: d.saldoFinal > 0 ? "#fbbf24" : "#10b981" }}
                     >
-                      {d.saldoFinal.toLocaleString("es-AR", {
+                      {d.saldoFinal.toLocaleString("es-BO", {
                         style: "currency",
-                        currency: "ARS",
+                        currency: "BOB",
                       })}
                     </td>
                   </tr>
@@ -407,7 +407,7 @@ export default function NuevoPagoPage() {
           </button>
           <button
             onClick={() => router.back()}
-            className="px-5 py-2 rounded-lg bg-[#1e3c42] hover:bg-[#1a3035] text-white transition"
+            className="px-5 py-2 rounded-lg bg-[#e7e5e4] hover:bg-[#fef2f2] text-stone-800 transition"
           >
             Cancelar
           </button>
@@ -416,9 +416,9 @@ export default function NuevoPagoPage() {
 
       <style jsx>{`
         .inp {
-          background: #1a3035;
-          border: 1px solid #1e3c42;
-          color: #e6f6f7;
+          background: #fef2f2;
+          border: 1px solid #e7e5e4;
+          color: #292524;
           border-radius: 0.5rem;
           padding: 0.5rem 0.75rem;
           width: 100%;

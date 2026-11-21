@@ -11,11 +11,11 @@ import {
   ArrowUpRight,
   ArrowDownRight,
 } from "lucide-react";
-import TarifasVehiculosTable from "./_components/TarifasVehiculosTable";
 
 export default function FacturasVentasPage() {
   const facturas = useQuery(api.facturas_ventas.listarConCliente) ?? [];
   const stats = useQuery(api.facturas_ventas.estadisticas);
+  const user = useQuery(api.authz.currentUser);
   const [busqueda, setBusqueda] = useState("");
   const [estado, setEstado] = useState("");
 
@@ -30,13 +30,13 @@ export default function FacturasVentasPage() {
   }, [facturas, busqueda, estado]);
 
   return (
-    <div className="min-h-screen bg-[#0d1b1e] p-8 text-[#e8f9f9] space-y-8">
+    <div className="min-h-screen bg-[#faf9f7] p-8 text-[#292524] space-y-8">
       {/* ---------- HEADER ---------- */}
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
         <div>
-          <h1 className="text-2xl font-bold">Facturación a Clientes</h1>
-          <p className="text-[#a8d8d3] text-sm">
-            Gestión de comprobantes de venta y control de cobros.
+          <h1 className="text-2xl font-bold text-stone-900">Ventas de pasajes</h1>
+          <p className="text-stone-500 text-sm">
+            Comprobantes de ventas registradas para pasajeros.
           </p>
         </div>
 
@@ -45,11 +45,11 @@ export default function FacturasVentasPage() {
           
           {/* 🔍 Búsqueda */}
           <div className="relative">
-            <Search className="absolute left-3 top-2.5 text-[#7ca6a8]" size={18} />
+            <Search className="absolute left-3 top-2.5 text-[#78716c]" size={18} />
             <input
               type="text"
-              placeholder="Buscar cliente o factura..."
-              className="pl-9 pr-4 py-2 rounded-lg border border-[#23454e] bg-[#11292e] text-gray-200 placeholder-gray-400 w-64 focus:outline-none focus:ring-2 focus:ring-[#36b6b0]"
+              placeholder="Buscar pasajero o comprobante..."
+              className="pl-9 pr-4 py-2 rounded-lg border border-[#d6d3d1] bg-[#ffffff] text-stone-800 placeholder-stone-500 w-64 focus:outline-none focus:ring-2 focus:ring-[#c62828]"
               value={busqueda}
               onChange={(e) => setBusqueda(e.target.value)}
             />
@@ -58,26 +58,28 @@ export default function FacturasVentasPage() {
           {/* ➕ Nueva factura */}
           <Link
             href="/facturas-ventas/nueva"
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#2ca6a4] hover:bg-[#249390] text-white font-semibold shadow-sm"
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#b91c1c] hover:bg-[#991b1b] text-white font-semibold shadow-sm"
           >
-            <Plus size={18} /> Nueva factura
+            <Plus size={18} /> Nueva venta
           </Link>
 
           {/* 🧾 Exportar PDF */}
           <button
             onClick={() => alert("Funcionalidad de exportación PDF próximamente 🧾")}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#24474d] hover:bg-[#2f6368] text-[#e8f9f9] font-semibold border border-[#2f6368]"
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#ffffff] hover:bg-[#d6d3d1] text-[#292524] font-semibold border border-[#d6d3d1]"
           >
             <FileText size={18} /> Exportar PDF
           </button>
 
           {/* 📊 Reportes */}
-          <Link
-            href="/reportes/facturacion"
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#1b3a3f] hover:bg-[#23454e] text-[#a8d8d3] font-semibold border border-[#2f6368]"
-          >
-            <ArrowUpRight size={18} /> Reportes
-          </Link>
+          {user?.role === "admin" && (
+            <Link
+              href="/reportes/facturacion"
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#faf9f7] hover:bg-[#d6d3d1] text-[#78716c] font-semibold border border-[#d6d3d1]"
+            >
+              <ArrowUpRight size={18} /> Reportes
+            </Link>
+          )}
           
         </div>
         
@@ -85,16 +87,16 @@ export default function FacturasVentasPage() {
 
       {/* ---------- KPIs ---------- */}
       {stats && (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-6">
           <KpiCard
             icon={FileText}
-            color="#36b6b0"
+            color="#c62828"
             label="Total Facturado"
             value={stats.totalFormateado}
             trend="up"
           />
           <KpiCard
-            color="#2ca6a4"
+            color="#b91c1c"
             label="Emitidas"
             value={stats.emitidas}
             trend="up"
@@ -106,10 +108,16 @@ export default function FacturasVentasPage() {
             trend="neutral"
           />
           <KpiCard
-            color="#ff5c5c"
+            color="#c62828"
             label="Vencidas"
             value={stats.vencidas}
             trend="down"
+          />
+          <KpiCard
+            color="#7c3aed"
+            label="Pagos simulados"
+            value={stats.pagosSimulados}
+            trend="neutral"
           />
         </div>
       )}
@@ -119,23 +127,24 @@ export default function FacturasVentasPage() {
         <select
           value={estado}
           onChange={(e) => setEstado(e.target.value)}
-          className="bg-[#11292e] border border-[#1e3c42] text-gray-200 text-sm rounded-lg px-3 py-2 focus:ring-2 focus:ring-[#36b6b0]"
+          className="bg-[#ffffff] border border-[#e7e5e4] text-stone-800 text-sm rounded-lg px-3 py-2 focus:ring-2 focus:ring-[#c62828]"
         >
           <option value="">Todos los estados</option>
           <option value="EMITIDA">Emitida</option>
           <option value="PAGADA">Pagada</option>
+          <option value="PAGADA_SIMULADA">Pagada (simulada)</option>
           <option value="PENDIENTE">Pendiente</option>
           <option value="VENCIDA">Vencida</option>
         </select>
       </div>
 
       {/* ---------- TABLA ---------- */}
-      <div className="bg-[#11292e] rounded-2xl shadow-md border border-[#1e3c42] overflow-hidden">
+      <div className="bg-[#ffffff] rounded-2xl shadow-md border border-[#e7e5e4] overflow-hidden">
         <table className="w-full text-left border-collapse text-sm">
-          <thead className="bg-[#0e2529] text-[#9ed1cd]">
+          <thead className="bg-[#f5f5f4] text-[#78716c]">
             <tr>
-              <th className="p-3 font-medium">Cliente</th>
-              <th className="p-3 font-medium">CUIT</th>
+              <th className="p-3 font-medium">Pasajero</th>
+              <th className="p-3 font-medium">CI / NIT</th>
               <th className="p-3 font-medium">Comprobante</th>
               <th className="p-3 font-medium">Fecha</th>
               <th className="p-3 font-medium">Hora</th>
@@ -149,13 +158,13 @@ export default function FacturasVentasPage() {
               filtradas.map((f: any) => (
                 <tr
                   key={f._id}
-                  className="border-t border-[#1e3c42] hover:bg-[#15393f] transition"
+                  className="border-t border-[#e7e5e4] hover:bg-[#fef2f2] transition"
                 >
                   <td className="p-3">{f.clienteRazonSocial}</td>
                   <td className="p-3">{f.clienteCuit}</td>
                   <td className="p-3">{f.numero}</td>
                   <td className="p-3">
-                    {new Date(f.fecha).toLocaleDateString("es-AR")}
+                    {new Date(f.fecha).toLocaleDateString("es-BO")}
                   </td>
                   <td className="p-3">{f.hora}</td>
                   <td className="p-3 text-right">{f.totalFormateado}</td>
@@ -165,7 +174,7 @@ export default function FacturasVentasPage() {
                   <td className="p-3 text-center">
                     <Link
                       href={`/facturas-ventas/${f._id}`}
-                      className="px-3 py-1 rounded bg-[#36b6b0] hover:bg-[#2ca6a4] text-white text-xs font-semibold"
+                      className="px-3 py-1 rounded bg-[#c62828] hover:bg-[#b91c1c] text-white text-xs font-semibold"
                     >
                       Ver detalle
                     </Link>
@@ -176,7 +185,7 @@ export default function FacturasVentasPage() {
               <tr>
                 <td
                   colSpan={8}
-                  className="text-center py-6 text-gray-400 italic"
+                  className="text-center py-6 text-stone-600 italic"
                 >
                   No hay facturas registradas.
                 </td>
@@ -185,7 +194,6 @@ export default function FacturasVentasPage() {
           </tbody>
         </table>
       </div>
-      <TarifasVehiculosTable />
     </div>
   );
 }
@@ -199,11 +207,11 @@ function KpiCard({ icon: Icon, color, label, value, trend }: any) {
     ) : trend === "down" ? (
       <ArrowDownRight className="text-red-400 animate-pulse" size={20} />
     ) : (
-      <span className="text-gray-400 text-xs">—</span>
+      <span className="text-stone-600 text-xs">—</span>
     );
 
   return (
-    <div className="bg-gradient-to-br from-[#0f2225] to-[#11292e] border border-[#1e3c42]/60 rounded-2xl shadow-lg p-5 flex flex-col justify-between hover:border-[#2ca6a4]/60 hover:shadow-[#2ca6a4]/20 transition-all">
+    <div className="bg-white border border-stone-200 rounded-2xl shadow-sm p-5 flex flex-col justify-between hover:border-[#b91c1c]/60 hover:shadow-[#b91c1c]/10 transition-all">
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-3">
           <div
@@ -216,8 +224,8 @@ function KpiCard({ icon: Icon, color, label, value, trend }: any) {
             {Icon && <Icon style={{ color }} size={28} />}
           </div>
           <div>
-            <p className="text-sm text-[#8abbb7] tracking-wide">{label}</p>
-            <p className="text-2xl md:text-3xl font-bold text-[#e8f9f9] mt-1 drop-shadow-sm">
+            <p className="text-sm text-stone-600 tracking-wide">{label}</p>
+            <p className="text-2xl md:text-3xl font-bold text-stone-900 mt-1">
               {value ?? "—"}
             </p>
           </div>
@@ -231,19 +239,20 @@ function KpiCard({ icon: Icon, color, label, value, trend }: any) {
 
 function EstadoPill({ estado }: { estado: string }) {
   const map: Record<string, string> = {
-    EMITIDA: "bg-blue-800/30 text-blue-300",
-    PAGADA: "bg-green-800/30 text-green-300",
-    VENCIDA: "bg-red-800/30 text-red-300",
-    PENDIENTE: "bg-yellow-800/30 text-yellow-300",
+    EMITIDA: "bg-blue-50 text-blue-800",
+    PAGADA: "bg-green-50 text-green-800",
+    PAGADA_SIMULADA: "bg-violet-50 text-violet-800",
+    VENCIDA: "bg-red-50 border border-red-200 text-red-800",
+    PENDIENTE: "bg-amber-50 text-amber-900",
   };
 
   return (
     <span
       className={`px-3 py-1 text-xs font-semibold rounded-full ${
-        map[estado] ?? "bg-gray-700 text-gray-300"
+        map[estado] ?? "bg-stone-100 text-stone-700"
       }`}
     >
-      {estado}
+      {estado === "PAGADA_SIMULADA" ? "PAGADA (SIMULADA)" : estado}
     </span>
   );
 }

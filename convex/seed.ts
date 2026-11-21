@@ -1,10 +1,14 @@
-import { mutation } from "./_generated/server";
-import { v } from "convex/values";
+import { adminMutation as mutation } from "./authz";
+import { v, ConvexError } from "convex/values";
 import type { Id } from "./_generated/dataModel";
 
 export const seedViajes = mutation({
-  args: {},
-  handler: async ({ db }) => {
+  args: { precioPasaje: v.number() },
+  handler: async ({ db }, { precioPasaje }) => {
+    if (!Number.isFinite(precioPasaje) || precioPasaje <= 0) {
+      throw new ConvexError("El precio por pasaje debe ser mayor que cero.");
+    }
+
     // 1️⃣ Buscar datos base desde Convex
     const clientes = await db.query("clientes_ventas").collect();
     const choferes = await db.query("choferes").collect();
@@ -14,15 +18,17 @@ export const seedViajes = mutation({
       throw new Error("Faltan datos base: asegúrate de tener clientes, choferes y vehículos cargados.");
     }
 
-    // 2️⃣ Tabla local de distancias (puede pasarse a BD luego)
-    const DISTANCIAS_PREDEFINIDAS: Record<string, Record<string, number>> = {
-      "Base Central": { "Mina Sur": 120, "Mina Norte": 95, "Taller": 30 },
-      "Mina Sur": { "Base Central": 120, "Taller": 150 },
-      "Mina Norte": { "Base Central": 95, "Taller": 110 },
-      "Taller": { "Base Central": 30, "Mina Sur": 150, "Mina Norte": 110 },
-    };
-
-    const ubicaciones = Object.keys(DISTANCIAS_PREDEFINIDAS);
+    const destinos = [
+      "Sucre",
+      "Uyuni",
+      "Oruro",
+      "La Paz",
+      "Cochabamba",
+      "Santa Cruz de la Sierra",
+      "Tarija",
+      "Tupiza",
+      "Villazón",
+    ];
 
     // 3️⃣ Crear 15 viajes combinando registros existentes
     const viajes = Array.from({ length: 15 }).map(() => {
@@ -30,17 +36,8 @@ export const seedViajes = mutation({
       const chofer = choferes[Math.floor(Math.random() * choferes.length)];
       const vehiculo = vehiculos[Math.floor(Math.random() * vehiculos.length)];
 
-      // Seleccionar origen y destino distintos
-      let origen = ubicaciones[Math.floor(Math.random() * ubicaciones.length)];
-      let destino = origen;
-      while (destino === origen) {
-        destino = ubicaciones[Math.floor(Math.random() * ubicaciones.length)];
-      }
-
-      const distancia =
-        DISTANCIAS_PREDEFINIDAS[origen]?.[destino] ??
-        DISTANCIAS_PREDEFINIDAS[destino]?.[origen] ??
-        Math.floor(Math.random() * 200 + 50); // fallback aleatorio
+      const origen = "Potosí";
+      const destino = destinos[Math.floor(Math.random() * destinos.length)];
 
       const estados = ["PENDIENTE", "EN_CURSO", "FINALIZADO", "CANCELADO"] as const;
       const estado = estados[Math.floor(Math.random() * estados.length)];
@@ -51,7 +48,9 @@ export const seedViajes = mutation({
         vehiculoId: vehiculo._id as Id<"vehiculos">,
         origen,
         destino,
-        distanciaKm: distancia,
+        precioPasaje,
+        fecha: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10),
+        horaSalida: "08:00",
         estado,
         creadoEn: Date.now(),
         actualizadoEn: Date.now(),
@@ -71,63 +70,63 @@ export const seedViajes = mutation({
 export const seedClientesVentas = mutation(async ({ db }) => {
   const clientes = [
     {
-      alias: "Minera Los Andes",
-      razonSocial: "Minera Los Andes S.A.",
-      cuit: "30-71562985-2",
-      direccion: "Ruta 40 km 233, San Juan",
-      telefono: "2645123456",
-      email: "contacto@mineralosandes.com",
-      provincia: "San Juan",
-      ciudad: "Iglesia",
-      codigoPostal: "5465",
+      alias: "María",
+      razonSocial: "María Quispe",
+      cuit: "5842391",
+      direccion: "Zona central",
+      telefono: "71234567",
+      email: "maria.quispe@example.com",
+      provincia: "Potosí",
+      ciudad: "Potosí",
+      codigoPostal: "",
       estado: "ACTIVO" as const,
     },
     {
-      alias: "Transminera Sur",
-      razonSocial: "Transportes Mineros del Sur SRL",
-      cuit: "30-90435627-3",
-      direccion: "Av. Belgrano 1250, Catamarca",
-      telefono: "3834456789",
-      email: "info@transmineralsur.com",
-      provincia: "Catamarca",
-      ciudad: "Andalgalá",
-      codigoPostal: "4740",
+      alias: "Juan",
+      razonSocial: "Juan Condori",
+      cuit: "6321458",
+      direccion: "Barrio San Roque",
+      telefono: "72234568",
+      email: "juan.condori@example.com",
+      provincia: "Chuquisaca",
+      ciudad: "Sucre",
+      codigoPostal: "",
       estado: "ACTIVO" as const,
     },
     {
-      alias: "YPF Industrial",
-      razonSocial: "YPF S.A. División Industrial",
-      cuit: "30-54678923-9",
-      direccion: "Av. Libertador 6543, CABA",
-      telefono: "1123456789",
-      email: "ventas@ypfindustrial.com.ar",
-      provincia: "Buenos Aires",
-      ciudad: "CABA",
-      codigoPostal: "1425",
+      alias: "Ana",
+      razonSocial: "Ana Flores",
+      cuit: "7258914",
+      direccion: "Zona sur",
+      telefono: "73234569",
+      email: "ana.flores@example.com",
+      provincia: "Oruro",
+      ciudad: "Oruro",
+      codigoPostal: "",
       estado: "ACTIVO" as const,
     },
     {
-      alias: "Metales del Norte",
-      razonSocial: "Metales del Norte SRL",
-      cuit: "30-98765432-1",
-      direccion: "Ruta Prov. 5 km 22, Salta",
-      telefono: "3875234567",
-      email: "administracion@metalesnorte.com",
-      provincia: "Salta",
-      ciudad: "General Güemes",
-      codigoPostal: "4430",
+      alias: "Carlos",
+      razonSocial: "Carlos Mamani",
+      cuit: "5987342",
+      direccion: "Zona central",
+      telefono: "74234560",
+      email: "carlos.mamani@example.com",
+      provincia: "Cochabamba",
+      ciudad: "Cochabamba",
+      codigoPostal: "",
       estado: "ACTIVO" as const,
     },
     {
-      alias: "Petromina",
-      razonSocial: "Petromina S.A.",
-      cuit: "30-90234561-0",
-      direccion: "Camino Minero 2500, Jujuy",
-      telefono: "3884567890",
-      email: "contacto@petromina.com",
-      provincia: "Jujuy",
-      ciudad: "Abra Pampa",
-      codigoPostal: "4640",
+      alias: "Lucía",
+      razonSocial: "Lucía Choque",
+      cuit: "6842317",
+      direccion: "Zona norte",
+      telefono: "75234561",
+      email: "lucia.choque@example.com",
+      provincia: "La Paz",
+      ciudad: "La Paz",
+      codigoPostal: "",
       estado: "INACTIVO" as const,
     },
   ];
@@ -141,5 +140,5 @@ export const seedClientesVentas = mutation(async ({ db }) => {
     });
   }
 
-  return `${clientes.length} clientes de ventas insertados correctamente`;
+  return `${clientes.length} pasajeros insertados correctamente`;
 });

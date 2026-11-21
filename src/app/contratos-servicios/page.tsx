@@ -21,36 +21,36 @@ export default function ContratosPage() {
   const [busqueda, setBusqueda] = useState("");
 
   const fmt = (n: number) =>
-    new Intl.NumberFormat("es-AR", {
+    new Intl.NumberFormat("es-BO", {
       style: "currency",
-      currency: "ARS",
+      currency: "BOB",
       minimumFractionDigits: 2,
     }).format(n);
 
   const formatDate = (date: string) => {
     if (!date) return "—";
     const d = new Date(date);
-    return d.toLocaleDateString("es-AR");
+    return d.toLocaleDateString("es-BO");
   };
 
   return (
-    <div className="min-h-screen bg-[#0d1b1e] p-8 text-[#e8f9f9] space-y-8 transition-colors duration-300">
+    <div className="min-h-screen bg-[#faf9f7] p-8 text-[#292524] space-y-8 transition-colors duration-300">
       {/* ---------- HEADER ---------- */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold">Contratos de Servicios</h1>
-          <p className="text-[#a8d8d3] text-sm">
+          <p className="text-[#78716c] text-sm">
             Administración de contratos activos y finalizados con clientes.
           </p>
         </div>
 
         <div className="flex items-center gap-3">
           <div className="relative">
-            <Search className="absolute left-3 top-2.5 text-[#7ca6a8]" size={18} />
+            <Search className="absolute left-3 top-2.5 text-[#78716c]" size={18} />
             <input
               type="text"
               placeholder="Buscar contrato o cliente..."
-              className="pl-9 pr-4 py-2 rounded-lg border border-[#23454e] bg-[#11292e] text-gray-200 placeholder-gray-400 w-64 focus:outline-none focus:ring-2 focus:ring-[#36b6b0]"
+              className="pl-9 pr-4 py-2 rounded-lg border border-[#d6d3d1] bg-[#ffffff] text-stone-800 placeholder-stone-500 w-64 focus:outline-none focus:ring-2 focus:ring-[#c62828]"
               value={busqueda}
               onChange={(e) => setBusqueda(e.target.value)}
             />
@@ -58,7 +58,7 @@ export default function ContratosPage() {
 
           <Link
             href="/contratos-servicios/nuevo"
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#2ca6a4] hover:bg-[#249390] text-white font-semibold shadow-sm"
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#b91c1c] hover:bg-[#991b1b] text-white font-semibold shadow-sm"
           >
             <Plus size={18} />
             Nuevo contrato
@@ -71,7 +71,7 @@ export default function ContratosPage() {
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
           <KpiCard
             icon={FileText}
-            color="#2ca6a4"
+            color="#b91c1c"
             label="Vigentes"
             value={stats.vigentes}
             subtitle="Contratos activos"
@@ -87,7 +87,7 @@ export default function ContratosPage() {
           />
           <KpiCard
             icon={FileText}
-            color="#36b6b0"
+            color="#c62828"
             label="Total"
             value={stats.total}
             subtitle="Registrados en el sistema"
@@ -97,13 +97,13 @@ export default function ContratosPage() {
       )}
 
       {/* ---------- TABLA ---------- */}
-    <div className="bg-[#11292e] rounded-2xl shadow-md border border-[#1e3c42] p-6">
-        <h2 className="text-xl font-bold text-[#e8f8f8] mb-4">Listado de Contratos</h2>
+    <div className="bg-[#ffffff] rounded-2xl shadow-md border border-[#e7e5e4] p-6">
+        <h2 className="text-xl font-bold text-[#292524] mb-4">Listado de Contratos</h2>
 
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse">
             <thead>
-              <tr className="bg-[#0e2529] text-[#9ed1cd] text-sm">
+              <tr className="bg-[#f5f5f4] text-[#78716c] text-sm">
                 <th className="p-3 font-medium">Cliente</th>
                 <th className="p-3 font-medium">Tipo</th>
                 <th className="p-3 font-medium">Tarifa Base</th>
@@ -125,25 +125,25 @@ export default function ContratosPage() {
                       c.tipo?.toLowerCase().includes(busqueda.toLowerCase())
                   )
                   .map((c: any) => (
-                    <tr key={c._id} className="border-t border-[#1e3c42] hover:bg-[#15393f] transition">
-                      <td className="p-3 text-[#d6f4f4]">{c.clienteNombre}</td>
-                      <td className="p-3 text-[#d6f4f4]">{c.tipo}</td>
-                      <td className="p-3 text-[#d6f4f4]">{fmt(c.tarifaBase)}</td>
+                    <tr key={c._id} className="border-t border-[#e7e5e4] hover:bg-[#fef2f2] transition">
+                      <td className="p-3 text-[#44403c]">{c.clienteNombre}</td>
+                      <td className="p-3 text-[#44403c]">{c.tipo}</td>
+                      <td className="p-3 text-[#44403c]">{fmt(c.tarifaBase)}</td>
                       <td className="p-3">
                         <EstadoPill estado={c.estado} />
                       </td>
-                      <td className="p-3 text-[#d6f4f4]">{formatDate(c.fechaInicio)}</td>
-                      <td className="p-3 text-[#d6f4f4]">{formatDate(c.fechaFin)}</td>
+                      <td className="p-3 text-[#44403c]">{formatDate(c.fechaInicio)}</td>
+                      <td className="p-3 text-[#44403c]">{formatDate(c.fechaFin)}</td>
                       <td className="p-3 text-center flex justify-center gap-2">
                         <Link
                           href={`/contratos-servicios/${c._id}`}
-                          className="flex items-center gap-1 px-3 py-1 rounded bg-[#36b6b0] text-white text-xs font-semibold hover:bg-[#2ca6a4]"
+                          className="flex items-center gap-1 px-3 py-1 rounded bg-[#c62828] text-white text-xs font-semibold hover:bg-[#b91c1c]"
                         >
                           <Eye size={14} /> Ver
                         </Link>
                         <Link
                           href={`/contratos-servicios/${c._id}?edit=true`}
-                          className="flex items-center gap-1 px-3 py-1 rounded bg-[#b7d9d7] text-[#1b3a3f] text-xs font-semibold hover:bg-[#a0c8c5]"
+                          className="flex items-center gap-1 px-3 py-1 rounded bg-[#b7d9d7] text-[#faf9f7] text-xs font-semibold hover:bg-[#a0c8c5]"
                         >
                           <Pencil size={14} /> Editar
                         </Link>
@@ -152,7 +152,7 @@ export default function ContratosPage() {
                   ))
               ) : (
                 <tr>
-                  <td colSpan={7} className="text-center py-6 text-gray-400 text-sm">
+                  <td colSpan={7} className="text-center py-6 text-stone-600 text-sm">
                     No hay contratos registrados aún.
                   </td>
                 </tr>
@@ -176,7 +176,7 @@ function KpiCard({ icon: Icon, color, label, value, subtitle, trend }: any) {
     );
 
   return (
-    <div className="bg-[#11292e] rounded-xl border border-[#1e3c42] shadow-md p-6 relative hover:shadow-lg transition">
+    <div className="bg-[#ffffff] rounded-xl border border-[#e7e5e4] shadow-md p-6 relative hover:shadow-lg transition">
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-4">
           <div
@@ -186,13 +186,13 @@ function KpiCard({ icon: Icon, color, label, value, subtitle, trend }: any) {
             {Icon ? <Icon style={{ color }} size={28} /> : null}
           </div>
           <div>
-            <p className="text-sm text-[#93c6c1] mb-1">{label}</p>
-            <p className="text-3xl font-bold text-[#e8f8f8]">{value}</p>
+            <p className="text-sm text-[#78716c] mb-1">{label}</p>
+            <p className="text-3xl font-bold text-[#292524]">{value}</p>
           </div>
         </div>
         {TrendIcon}
       </div>
-      {subtitle && <p className="mt-2 text-sm text-[#93c6c1]">{subtitle}</p>}
+      {subtitle && <p className="mt-2 text-sm text-[#78716c]">{subtitle}</p>}
       <MoreVertical
         className="absolute right-4 top-4 text-[#7bbdb7] cursor-pointer"
         size={18}
@@ -203,15 +203,15 @@ function KpiCard({ icon: Icon, color, label, value, subtitle, trend }: any) {
 
 function EstadoPill({ estado }: { estado: string }) {
   const map: Record<string, string> = {
-    VIGENTE: "bg-green-800/30 text-green-300",
-    FINALIZADO: "bg-red-800/30 text-red-300",
-    PENDIENTE: "bg-yellow-800/30 text-yellow-300",
+    VIGENTE: "bg-green-50 text-green-800",
+    FINALIZADO: "bg-red-50 border border-red-200 text-red-800",
+    PENDIENTE: "bg-amber-50 text-amber-900",
   };
 
   return (
     <span
       className={`px-3 py-1 text-xs font-semibold rounded-full ${
-        map[estado] ?? "bg-gray-700 text-gray-300"
+        map[estado] ?? "bg-stone-100 text-stone-700"
       }`}
     >
       {estado}

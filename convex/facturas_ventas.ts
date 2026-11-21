@@ -1,4 +1,5 @@
-import { mutation, query } from "./_generated/server";
+import { getAuthUserId } from "@convex-dev/auth/server";
+import { staffMutation as mutation, staffQuery as query } from "./authz";
 import { v, ConvexError } from "convex/values";
 
 /* =========================================================
@@ -23,6 +24,16 @@ export const crear = mutation({
         cantidad: v.number(),
         precioUnitario: v.number(),
         subtotal: v.number(),
+        asiento: v.number(),
+        pasajeroAlias: v.optional(v.string()),
+        pasajeroNombre: v.optional(v.string()),
+        pasajeroDocumento: v.optional(v.string()),
+        pasajeroTelefono: v.optional(v.string()),
+        pasajeroDireccion: v.optional(v.string()),
+        pasajeroEmail: v.optional(v.string()),
+        pasajeroProvincia: v.optional(v.string()),
+        pasajeroCiudad: v.optional(v.string()),
+        pasajeroCodigoPostal: v.optional(v.string()),
       })
     ),
     subtotal: v.number(),
@@ -37,10 +48,122 @@ export const crear = mutation({
   },
   handler: async (ctx, a) => {
     const cliente = await ctx.db.get(a.clienteId);
-    if (!cliente) throw new ConvexError("Cliente no encontrado.");
+    if (!cliente || cliente.estado !== "ACTIVO") {
+      throw new ConvexError("Selecciona un pasajero activo.");
+    }
+    if (a.items.length === 0) {
+      throw new ConvexError("La venta debe incluir al menos un pasaje.");
+    }
 
+    const subtotalCalculado = a.items.reduce((total, item) => {
+      if (
+        item.cantidad !== 1 ||
+        !Number.isFinite(item.precioUnitario) ||
+        item.precioUnitario <= 0 ||
+        Math.round(item.subtotal * 100) !==
+          Math.round(item.precioUnitario * item.cantidad * 100)
+      ) {
+        throw new ConvexError("El importe de un pasaje no es válido.");
+      }
+      return total + item.subtotal;
+    }, 0);
+    if (
+      Math.round(a.subtotal * 100) !== Math.round(subtotalCalculado * 100) ||
+      Math.round(a.iva * 100) !== Math.round(subtotalCalculado * 0.13 * 100) ||
+      Math.round(a.total * 100) !==
+        Math.round((subtotalCalculado + subtotalCalculado * 0.13) * 100)
+    ) {
+      throw new ConvexError("Los totales de la venta no coinciden.");
+    }
+
+    const asientosSolicitados = new Set<string>();
+    for (const item of a.items) {
+      if (!Number.isInteger(item.asiento) || item.asiento < 1) {
+        throw new ConvexError("Selecciona un número de asiento válido.");
+      }
+
+      const viaje = await ctx.db.get(item.viajeId);
+      if (!viaje || viaje.estado !== "PENDIENTE") {
+        throw new ConvexError("La salida seleccionada ya no está disponible.");
+      }
+      if (!viaje.precioPasaje || viaje.precioPasaje <= 0) {
+        throw new ConvexError(
+          "El precio por pasaje de esta salida aún no está configurado."
+        );
+      }
+      const precioFijoConComision = viaje.precioPasaje * 1.1;
+      if (
+        Math.round(item.precioUnitario * 100) !==
+        Math.round(precioFijoConComision * 100)
+      ) {
+        throw new ConvexError(
+          "El precio del pasaje cambió. Actualiza la venta e inténtalo otra vez."
+        );
+      }
+      const salida =
+        viaje.fecha && viaje.horaSalida
+          ? Date.parse(`${viaje.fecha}T${viaje.horaSalida}:00-04:00`)
+          : NaN;
+      if (!Number.isFinite(salida) || salida <= Date.now()) {
+        throw new ConvexError(
+          "La salida seleccionada ya pasó o no tiene horario."
+        );
+      }
+
+      if (!viaje.vehiculoId) {
+        throw new ConvexError("La salida no tiene un bus asignado.");
+      }
+      const vehiculo = await ctx.db.get(viaje.vehiculoId);
+      if (
+        !vehiculo ||
+        vehiculo.estado !== "OPERATIVO" ||
+        !Number.isInteger(vehiculo.capacidad) ||
+        !vehiculo.capacidad ||
+        item.asiento > vehiculo.capacidad
+      ) {
+        throw new ConvexError("El asiento no corresponde a un bus disponible.");
+      }
+
+      if (viaje.clienteId) {
+        const ventasAnteriores = await ctx.db
+          .query("facturas_ventas")
+          .withIndex("by_cliente", (q) => q.eq("clienteId", viaje.clienteId!))
+          .collect();
+        const asientoSinAsignar = ventasAnteriores.some((factura) =>
+          factura.items.some(
+            (venta) =>
+              venta.viajeId === item.viajeId && venta.asiento === undefined
+          )
+        );
+        if (asientoSinAsignar) {
+          throw new ConvexError(
+            "Esta salida tiene una venta anterior sin asiento registrado. Revisa esa venta antes de ofrecer asientos."
+          );
+        }
+      }
+
+      const claveAsiento = `${item.viajeId}:${item.asiento}`;
+      if (asientosSolicitados.has(claveAsiento)) {
+        throw new ConvexError("No puedes vender dos veces el mismo asiento.");
+      }
+      asientosSolicitados.add(claveAsiento);
+
+      const existente = await ctx.db
+        .query("pasajes")
+        .withIndex("byViajeAsiento", (q) =>
+          q.eq("viajeId", item.viajeId).eq("asiento", item.asiento)
+        )
+        .first();
+      if (existente) {
+        throw new ConvexError(`El asiento ${item.asiento} ya fue vendido.`);
+      }
+    }
+
+    const userId = await getAuthUserId(ctx);
+    const user = userId ? await ctx.db.get(userId) : null;
     const id = await ctx.db.insert("facturas_ventas", {
       clienteId: a.clienteId,
+      vendedorId: user?.role === "vendedor" ? user._id : undefined,
       contratoId: a.contratoId,
       numero: a.numero,
       tipoComprobante: a.tipoComprobante,
@@ -54,6 +177,43 @@ export const crear = mutation({
       creadoEn: Date.now(),
       actualizadoEn: Date.now(),
     });
+
+    for (const item of a.items) {
+      await ctx.db.insert("pasajes", {
+        viajeId: item.viajeId,
+        asiento: item.asiento,
+        facturaId: id,
+        clienteId: a.clienteId,
+        ...(item.pasajeroAlias
+          ? { pasajeroAlias: item.pasajeroAlias }
+          : {}),
+        ...(item.pasajeroNombre
+          ? { pasajeroNombre: item.pasajeroNombre }
+          : {}),
+        ...(item.pasajeroDocumento
+          ? { pasajeroDocumento: item.pasajeroDocumento }
+          : {}),
+        ...(item.pasajeroTelefono
+          ? { pasajeroTelefono: item.pasajeroTelefono }
+          : {}),
+        ...(item.pasajeroDireccion
+          ? { pasajeroDireccion: item.pasajeroDireccion }
+          : {}),
+        ...(item.pasajeroEmail
+          ? { pasajeroEmail: item.pasajeroEmail }
+          : {}),
+        ...(item.pasajeroProvincia
+          ? { pasajeroProvincia: item.pasajeroProvincia }
+          : {}),
+        ...(item.pasajeroCiudad
+          ? { pasajeroCiudad: item.pasajeroCiudad }
+          : {}),
+        ...(item.pasajeroCodigoPostal
+          ? { pasajeroCodigoPostal: item.pasajeroCodigoPostal }
+          : {}),
+        creadoEn: Date.now(),
+      });
+    }
 
     return id;
   },
@@ -75,9 +235,9 @@ export const listarConCliente = query({
         clienteRazonSocial: cliente?.razonSocial ?? "—",
         clienteAlias: cliente?.alias ?? "",
         clienteCuit: cliente?.cuit ?? "—",
-        totalFormateado: f.total.toLocaleString("es-AR", {
+        totalFormateado: f.total.toLocaleString("es-BO", {
           style: "currency",
-          currency: "ARS",
+          currency: "BOB",
         }),
       };
     });
@@ -91,11 +251,17 @@ export const estadisticas = query({
   args: {},
   handler: async (ctx) => {
     const facturas = await ctx.db.query("facturas_ventas").collect();
-    const totalFacturado = facturas.reduce((acc, f) => acc + f.total, 0);
-    const emitidas = facturas.filter((f) => f.estado === "EMITIDA").length;
-    const pagadas = facturas.filter((f) => f.estado === "PAGADA").length;
-    const pendientes = facturas.filter((f) => f.estado === "PENDIENTE").length;
-    const vencidas = facturas.filter((f) => f.estado === "VENCIDA").length;
+    const facturasReales = facturas.filter(
+      (factura) => factura.estado !== "PAGADA_SIMULADA"
+    );
+    const totalFacturado = facturasReales.reduce((acc, f) => acc + f.total, 0);
+    const emitidas = facturasReales.filter((f) => f.estado === "EMITIDA").length;
+    const pagadas = facturasReales.filter((f) => f.estado === "PAGADA").length;
+    const pendientes = facturasReales.filter((f) => f.estado === "PENDIENTE").length;
+    const vencidas = facturasReales.filter((f) => f.estado === "VENCIDA").length;
+    const pagosSimulados = facturas.filter(
+      (f) => f.estado === "PAGADA_SIMULADA"
+    ).length;
 
     return {
       totalFacturado,
@@ -103,9 +269,10 @@ export const estadisticas = query({
       pagadas,
       pendientes,
       vencidas,
-      totalFormateado: totalFacturado.toLocaleString("es-AR", {
+      pagosSimulados,
+      totalFormateado: totalFacturado.toLocaleString("es-BO", {
         style: "currency",
-        currency: "ARS",
+        currency: "BOB",
       }),
     };
   },

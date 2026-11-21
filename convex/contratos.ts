@@ -2,7 +2,7 @@
 // ARCHIVO: convex/contratos.ts 
 // ==========================
 
-import { query, mutation, action } from "./_generated/server";
+import { adminQuery as query, adminMutation as mutation, adminAction as action } from "./authz";
 import { v } from "convex/values";
 
 // 🔹 Validación fechas coherente

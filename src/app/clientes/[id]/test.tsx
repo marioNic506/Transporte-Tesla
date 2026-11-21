@@ -454,7 +454,9 @@ async function subirYAgregarAdjuntos() {
                 <AdjuntoItem
                   key={a._id}
                   adjunto={a}
-                  onEliminar={(id) => eliminarAdjunto({ adjuntoId: id as any })}
+                  onEliminar={async (id) => {
+                    await eliminarAdjunto({ adjuntoId: id as any });
+                  }}
                 />
               ))}
               {adjuntos.length === 0 && (

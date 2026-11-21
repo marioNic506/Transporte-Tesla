@@ -12,6 +12,7 @@ import {
   Pencil,
   Trash2,
   PlusCircle,
+  FileText,
 } from "lucide-react";
 
 export default function ChoferesPage() {
@@ -36,31 +37,37 @@ export default function ChoferesPage() {
   });
 
   return (
-    <div className="min-h-screen bg-[#f8fafa] dark:bg-[#0b1618] p-6 transition-colors">
+    <div className="min-h-screen bg-[#f8fafa] dark:bg-[#faf9f7] p-6 transition-colors">
       {/* Encabezado */}
       <div className="flex items-center justify-between mb-8">
-        <h1 className="text-2xl font-bold text-[#1a3b47] dark:text-[#e6f6f7]">
+        <h1 className="text-2xl font-bold text-[#1a3b47] dark:text-[#292524]">
           Choferes
         </h1>
 
         <div className="flex items-center gap-4">
+          <Link
+            href="/contratos-choferes"
+            className="inline-flex items-center gap-2 rounded-lg border border-stone-300 bg-white px-4 py-2 font-medium text-stone-800 hover:bg-stone-50"
+          >
+            <FileText size={18} /> Contratos
+          </Link>
           <div className="relative">
             <input
               type="text"
               placeholder="Buscar chofer..."
               value={busqueda}
               onChange={(e) => setBusqueda(e.target.value)}
-              className="pl-10 pr-4 py-2 border border-[#d2e6e9] dark:border-[#23454e] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#36b6b0] bg-white dark:bg-[#11292e] text-gray-700 dark:text-gray-200 w-64 shadow-sm"
+              className="pl-10 pr-4 py-2 border border-[#d2e6e9] dark:border-[#d6d3d1] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#c62828] bg-white dark:bg-[#ffffff] text-gray-700 dark:text-stone-800 w-64 shadow-sm"
             />
             <Search
-              className="absolute left-3 top-2.5 text-[#7ca6a8]"
+              className="absolute left-3 top-2.5 text-[#78716c]"
               size={20}
             />
           </div>
 
           <Link
             href="/choferes/nuevo"
-            className="flex items-center gap-2 px-4 py-2 rounded-lg bg-[#36b6b0] hover:bg-[#2ca6a4] text-white font-medium transition"
+            className="flex items-center gap-2 px-4 py-2 rounded-lg bg-[#c62828] hover:bg-[#b91c1c] text-white font-medium transition"
           >
             <PlusCircle size={18} /> Nuevo
           </Link>
@@ -69,23 +76,23 @@ export default function ChoferesPage() {
 
       {/* KPIs */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-10">
-        <KpiCard label="Total Choferes" value={stats.total} color="#36b6b0" />
-        <KpiCard label="Activos" value={stats.activos} color="#2ca6a4" />
-        <KpiCard label="Inactivos" value={stats.inactivos} color="#ff5c5c" />
+        <KpiCard label="Total Choferes" value={stats.total} color="#c62828" />
+        <KpiCard label="Activos" value={stats.activos} color="#b91c1c" />
+        <KpiCard label="Inactivos" value={stats.inactivos} color="#c62828" />
       </div>
 
       {/* Tabla */}
-      <div className="bg-white dark:bg-[#11292e] rounded-2xl shadow-md border border-[#e1efef] dark:border-[#1e3c42] p-6 transition-all">
-        <h2 className="text-xl font-bold text-[#1a3b47] dark:text-[#e8f8f8] mb-4">
+      <div className="bg-white dark:bg-[#ffffff] rounded-2xl shadow-md border border-[#e1efef] dark:border-[#e7e5e4] p-6 transition-all">
+        <h2 className="text-xl font-bold text-[#1a3b47] dark:text-[#292524] mb-4">
           Listado de Choferes
         </h2>
 
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse">
             <thead>
-              <tr className="bg-[#f2fafa] dark:bg-[#0e2529] text-[#4b6a6e] dark:text-[#9ed1cd] text-sm">
+              <tr className="bg-[#f2fafa] dark:bg-[#f5f5f4] text-[#4b6a6e] dark:text-[#78716c] text-sm">
                 <th className="p-3">Nombre y Apellido</th>
-                <th className="p-3">DNI</th>
+                <th className="p-3">CI</th>
                 <th className="p-3">Licencia</th>
                 <th className="p-3">Teléfono</th>
                 <th className="p-3">Estado</th>
@@ -98,7 +105,7 @@ export default function ChoferesPage() {
                 <tr>
                   <td
                     colSpan={6}
-                    className="text-center py-6 text-gray-500 dark:text-gray-400"
+                    className="text-center py-6 text-gray-500 dark:text-stone-600"
                   >
                     No se encontraron choferes.
                   </td>
@@ -108,14 +115,14 @@ export default function ChoferesPage() {
               {filtrados.map((c: any) => (
                 <tr
                   key={c._id}
-                  className="border-t border-[#d8ecec] dark:border-[#1e3c42] hover:bg-[#eefafa] dark:hover:bg-[#15393f] transition"
+                  className="border-t border-[#d8ecec] dark:border-[#e7e5e4] hover:bg-[#eefafa] dark:hover:bg-[#fef2f2] transition"
                 >
-                  <td className="p-3 text-[#1a3b47] dark:text-[#d6f4f4] font-medium">
+                  <td className="p-3 text-[#1a3b47] dark:text-[#44403c] font-medium">
                     {c.nombre} {c.apellido}
                   </td>
-                  <td className="p-3 text-[#1a3b47]  dark:text-[#d6f4f4] font-medium">{c.dni}</td>
-                  <td className="p-3 text-[#1a3b47]  dark:text-[#d6f4f4] font-medium">{c.licencia}</td>
-                  <td className="p-3 text-[#1a3b47]  dark:text-[#d6f4f4] font-medium">{c.telefono || "—"}</td>
+                  <td className="p-3 text-[#1a3b47]  dark:text-[#44403c] font-medium">{c.dni}</td>
+                  <td className="p-3 text-[#1a3b47]  dark:text-[#44403c] font-medium">{c.licencia}</td>
+                  <td className="p-3 text-[#1a3b47]  dark:text-[#44403c] font-medium">{c.telefono || "—"}</td>
                   <td className="p-3">
                     <Estado estado={c.estado} />
                   </td>
@@ -123,7 +130,7 @@ export default function ChoferesPage() {
                     <div className="flex justify-center gap-3">
                       <Link
                         href={`/choferes/${c._id}`}
-                        className="text-[#36b6b0] hover:text-[#2ca6a4] transition"
+                        className="text-[#c62828] hover:text-[#b91c1c] transition"
                         title="Editar"
                       >
                         <Pencil size={18} />
@@ -153,7 +160,7 @@ export default function ChoferesPage() {
 
 function KpiCard({ label, value, color }: any) {
   return (
-    <div className="bg-white dark:bg-[#11292e] rounded-xl shadow-md p-6 border border-[#e1efef] dark:border-[#1e3c42] transition">
+    <div className="bg-white dark:bg-[#ffffff] rounded-xl shadow-md p-6 border border-[#e1efef] dark:border-[#e7e5e4] transition">
       <div className="flex items-center gap-4">
         <div
           className="p-4 rounded-xl"
@@ -162,10 +169,10 @@ function KpiCard({ label, value, color }: any) {
           <User style={{ color }} size={28} />
         </div>
         <div>
-          <p className="text-[#688b8f] dark:text-[#93c6c1] text-sm mb-1">
+          <p className="text-[#78716c] dark:text-[#78716c] text-sm mb-1">
             {label}
           </p>
-          <p className="text-3xl font-bold text-[#1a3b47] dark:text-[#e8f8f8]">
+          <p className="text-3xl font-bold text-[#1a3b47] dark:text-[#292524]">
             {value}
           </p>
         </div>

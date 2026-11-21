@@ -27,7 +27,7 @@ export default function NuevoContratoServicioPage() {
 
   // 🧭 Opciones de tipo de servicio (puedes ampliarlas)
   const tiposServicio = [
-    "Transporte de carga",
+    "Transporte interdepartamental de pasajeros",
     "Traslado de personal",
     "Logística minera",
     "Alquiler de maquinaria",
@@ -67,14 +67,14 @@ export default function NuevoContratoServicioPage() {
   };
 
   return (
-    <div className="min-h-screen bg-[#1b3a3f] p-8 text-[#e8f9f9]">
-      <div className="max-w-3xl mx-auto bg-[#24474d] rounded-xl border border-[#2f6368] shadow-lg p-8 space-y-6">
+    <div className="min-h-screen bg-[#faf9f7] p-8 text-[#292524]">
+      <div className="max-w-3xl mx-auto bg-[#ffffff] rounded-xl border border-[#d6d3d1] shadow-lg p-8 space-y-6">
         {/* 🔹 Header */}
         <div className="flex items-center justify-between">
           <h1 className="text-2xl font-bold">Nuevo Contrato de Servicio</h1>
           <Link
             href="/contratos-servicios"
-            className="flex items-center gap-2 text-[#36b6b0] hover:text-[#2ca6a4]"
+            className="flex items-center gap-2 text-[#c62828] hover:text-[#b91c1c]"
           >
             <ArrowLeft size={18} /> Volver
           </Link>
@@ -82,7 +82,7 @@ export default function NuevoContratoServicioPage() {
 
         {/* 🔹 Mensaje de error */}
         {error && (
-          <div className="bg-red-800/30 text-red-300 px-4 py-2 rounded-lg text-sm">
+          <div className="bg-red-50 border border-red-200 text-red-800 px-4 py-2 rounded-lg text-sm">
             {error}
           </div>
         )}
@@ -98,7 +98,7 @@ export default function NuevoContratoServicioPage() {
                 setClienteId(e.target.value as Id<"clientes_ventas">)
               }
               required
-              className="w-full px-4 py-2 rounded-lg border border-[#2f6368] bg-[#1b3a3f] text-[#e8f9f9] focus:ring-2 focus:ring-[#36b6b0]"
+              className="w-full px-4 py-2 rounded-lg border border-[#d6d3d1] bg-[#faf9f7] text-[#292524] focus:ring-2 focus:ring-[#c62828]"
             >
               <option value="">Seleccionar cliente</option>
               {clientes.map((c: any) => (
@@ -119,7 +119,7 @@ export default function NuevoContratoServicioPage() {
                 value={tipo}
                 onChange={(e) => setTipo(e.target.value)}
                 required
-                className="w-full px-4 py-2 rounded-lg border border-[#2f6368] bg-[#1b3a3f] text-[#e8f9f9] focus:ring-2 focus:ring-[#36b6b0]"
+                className="w-full px-4 py-2 rounded-lg border border-[#d6d3d1] bg-[#faf9f7] text-[#292524] focus:ring-2 focus:ring-[#c62828]"
               >
                 <option value="">Seleccionar tipo</option>
                 {tiposServicio.map((t) => (
@@ -131,14 +131,14 @@ export default function NuevoContratoServicioPage() {
             </div>
 
             <div>
-              <label className="text-sm mb-1 block">Tarifa base (ARS) *</label>
+              <label className="text-sm mb-1 block">Tarifa base (Bs) *</label>
               <input
                 type="number"
                 step="0.01"
                 value={tarifaBase}
                 onChange={(e) => setTarifaBase(e.target.value)}
                 placeholder="Monto en pesos"
-                className="w-full px-4 py-2 rounded-lg border border-[#2f6368] bg-[#1b3a3f] text-[#e8f9f9] focus:ring-2 focus:ring-[#36b6b0]"
+                className="w-full px-4 py-2 rounded-lg border border-[#d6d3d1] bg-[#faf9f7] text-[#292524] focus:ring-2 focus:ring-[#c62828]"
               />
             </div>
           </div>
@@ -151,7 +151,7 @@ export default function NuevoContratoServicioPage() {
                 type="date"
                 value={fechaInicio}
                 onChange={(e) => setFechaInicio(e.target.value)}
-                className="w-full px-4 py-2 rounded-lg border border-[#2f6368] bg-[#1b3a3f] text-[#e8f9f9] focus:ring-2 focus:ring-[#36b6b0]"
+                className="w-full px-4 py-2 rounded-lg border border-[#d6d3d1] bg-[#faf9f7] text-[#292524] focus:ring-2 focus:ring-[#c62828]"
               />
             </div>
             <div>
@@ -160,7 +160,7 @@ export default function NuevoContratoServicioPage() {
                 type="date"
                 value={fechaFin}
                 onChange={(e) => setFechaFin(e.target.value)}
-                className="w-full px-4 py-2 rounded-lg border border-[#2f6368] bg-[#1b3a3f] text-[#e8f9f9] focus:ring-2 focus:ring-[#36b6b0]"
+                className="w-full px-4 py-2 rounded-lg border border-[#d6d3d1] bg-[#faf9f7] text-[#292524] focus:ring-2 focus:ring-[#c62828]"
               />
             </div>
           </div>
@@ -171,7 +171,7 @@ export default function NuevoContratoServicioPage() {
             <select
               value={estado}
               onChange={(e) => setEstado(e.target.value)}
-              className="w-full px-4 py-2 rounded-lg border border-[#2f6368] bg-[#1b3a3f] text-[#e8f9f9] focus:ring-2 focus:ring-[#36b6b0]"
+              className="w-full px-4 py-2 rounded-lg border border-[#d6d3d1] bg-[#faf9f7] text-[#292524] focus:ring-2 focus:ring-[#c62828]"
             >
               <option value="VIGENTE">VIGENTE</option>
               <option value="FINALIZADO">FINALIZADO</option>
@@ -187,7 +187,7 @@ export default function NuevoContratoServicioPage() {
               onChange={(e) => setNotas(e.target.value)}
               rows={3}
               placeholder="Detalles adicionales del contrato..."
-              className="w-full px-4 py-2 rounded-lg border border-[#2f6368] bg-[#1b3a3f] text-[#e8f9f9] focus:ring-2 focus:ring-[#36b6b0]"
+              className="w-full px-4 py-2 rounded-lg border border-[#d6d3d1] bg-[#faf9f7] text-[#292524] focus:ring-2 focus:ring-[#c62828]"
             />
           </div>
 
@@ -195,7 +195,7 @@ export default function NuevoContratoServicioPage() {
           <button
             type="submit"
             disabled={loading}
-            className="mt-2 inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#36b6b0] hover:bg-[#2ca6a4] text-white font-semibold transition disabled:opacity-60"
+            className="mt-2 inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#c62828] hover:bg-[#b91c1c] text-white font-semibold transition disabled:opacity-60"
           >
             <Save size={18} />
             {loading ? "Guardando..." : "Guardar contrato"}

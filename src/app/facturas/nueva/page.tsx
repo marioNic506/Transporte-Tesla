@@ -14,10 +14,10 @@ type ItemRow = {
   precio: number;
 };
 
-// 🔑 Formato moneda argentino
-const moneyFmt = new Intl.NumberFormat("es-AR", {
+// Formato de moneda boliviana.
+const moneyFmt = new Intl.NumberFormat("es-BO", {
   style: "currency",
-  currency: "ARS",
+  currency: "BOB",
   minimumFractionDigits: 2,
   maximumFractionDigits: 2,
 });
@@ -124,7 +124,7 @@ export default function NuevaFacturaPage() {
   }
 
   return (
-    <div className="min-h-screen bg-[#1b3a3f] text-[#e6f6f7] p-6 space-y-6">
+    <div className="min-h-screen bg-[#faf9f7] text-[#292524] p-6 space-y-6">
       <h1 className="text-2xl font-bold">Nuevo Comprobante</h1>
 
       {err && (
@@ -138,7 +138,7 @@ export default function NuevaFacturaPage() {
         {/* Proveedor */}
         <LabelField label="Proveedor">
           <select
-            className="pl-3 pr-4 py-2 rounded-lg border border-[#2c5a60] bg-[#24474d] text-gray-100 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-[#36b6b0]"
+            className="pl-3 pr-4 py-2 rounded-lg border border-[#d6d3d1] bg-[#ffffff] text-stone-800 placeholder-stone-500 focus:outline-none focus:ring-2 focus:ring-[#c62828]"
             value={proveedorId}
             onChange={(e) => setProveedorId(e.target.value)}
           >
@@ -151,14 +151,14 @@ export default function NuevaFacturaPage() {
           </select>
         </LabelField>
 
-        <LabelField label="CUIT">
-          <input className="pl-3 pr-4 py-2 rounded-lg border border-[#2c5a60] bg-[#24474d] text-gray-100 placeholder-gray-400" value={cuit} readOnly placeholder="CUIT" />
+        <LabelField label="NIT">
+          <input className="pl-3 pr-4 py-2 rounded-lg border border-[#d6d3d1] bg-[#ffffff] text-gray-700 placeholder-stone-500" value={cuit} readOnly placeholder="NIT" />
         </LabelField>
 
         {/* Tipo de comprobante */}
         <LabelField label="Tipo de comprobante">
           <select
-            className="pl-3 pr-4 py-2 rounded-lg border border-[#2c5a60] bg-[#24474d] text-gray-100 focus:outline-none focus:ring-2 focus:ring-[#36b6b0]"
+            className="pl-3 pr-4 py-2 rounded-lg border border-[#d6d3d1] bg-[#ffffff] text-stone-800 focus:outline-none focus:ring-2 focus:ring-[#c62828]"
             value={tipoComprobanteId}
             onChange={(e) => setTipoComprobanteId(e.target.value)}
           >
@@ -174,7 +174,7 @@ export default function NuevaFacturaPage() {
         {/* Tipo factura (A/B/C) */}
         <LabelField label="Tipo de factura">
           <select
-            className="pl-3 pr-4 py-2 rounded-lg border border-[#2c5a60] bg-[#24474d] text-gray-100 focus:outline-none focus:ring-2 focus:ring-[#36b6b0]"
+            className="pl-3 pr-4 py-2 rounded-lg border border-[#d6d3d1] bg-[#ffffff] text-stone-800 focus:outline-none focus:ring-2 focus:ring-[#c62828]"
             value={tipoFactura}
             onChange={(e) => setTipoFactura(e.target.value)}
           >
@@ -187,7 +187,7 @@ export default function NuevaFacturaPage() {
         {/* Sucursal */}
         <LabelField label="Sucursal">
           <input
-            className="pl-3 pr-4 py-2 rounded-lg border border-[#2c5a60] bg-[#24474d] text-gray-100 placeholder-gray-400"
+            className="pl-3 pr-4 py-2 rounded-lg border border-[#d6d3d1] bg-[#ffffff] text-stone-800 placeholder-stone-500"
             value={sucursal}
             onChange={(e) => setSucursal(e.target.value)}
             placeholder="0001"
@@ -197,7 +197,7 @@ export default function NuevaFacturaPage() {
         {/* Número */}
         <LabelField label="Número">
           <input
-            className="pl-3 pr-4 py-2 rounded-lg border border-[#2c5a60] bg-[#24474d] text-gray-100 placeholder-gray-400"
+            className="pl-3 pr-4 py-2 rounded-lg border border-[#d6d3d1] bg-[#ffffff] text-stone-800 placeholder-stone-500"
             value={numero}
             onChange={(e) => setNumero(e.target.value)}
             placeholder="00000001"
@@ -208,7 +208,7 @@ export default function NuevaFacturaPage() {
         <LabelField label="Fecha">
           <input
             type="date"
-            className="pl-3 pr-4 py-2 rounded-lg border border-[#2c5a60] bg-[#24474d] text-gray-100 focus:outline-none focus:ring-2 focus:ring-[#36b6b0]"
+            className="pl-3 pr-4 py-2 rounded-lg border border-[#d6d3d1] bg-[#ffffff] text-stone-800 focus:outline-none focus:ring-2 focus:ring-[#c62828]"
             value={fecha}
             onChange={(e) => setFecha(e.target.value)}
             required
@@ -218,7 +218,7 @@ export default function NuevaFacturaPage() {
         <LabelField label="Hora">
           <input
             type="time"
-            className="pl-3 pr-4 py-2 rounded-lg border border-[#2c5a60] bg-[#24474d] text-gray-100 focus:outline-none focus:ring-2 focus:ring-[#36b6b0]"
+            className="pl-3 pr-4 py-2 rounded-lg border border-[#d6d3d1] bg-[#ffffff] text-stone-800 focus:outline-none focus:ring-2 focus:ring-[#c62828]"
             value={hora}
             onChange={(e) => setHora(e.target.value)}
             required
@@ -232,16 +232,16 @@ export default function NuevaFacturaPage() {
           <h2 className="font-medium">Ítems</h2>
           <button
             type="button"
-            className="px-3 py-1.5 rounded-lg border border-[#2f6368] bg-[#2b5a60] hover:bg-[#2f6368]"
+            className="px-3 py-1.5 rounded-lg border border-[#d6d3d1] bg-[#e7e5e4] hover:bg-[#d6d3d1]"
             onClick={addRow}
           >
             Agregar ítem
           </button>
         </div>
 
-        <div className="bg-[#24474d] border border-[#2f6368] rounded-xl overflow-hidden">
+        <div className="bg-[#ffffff] border border-[#d6d3d1] rounded-xl overflow-hidden">
           <table className="w-full text-sm">
-            <thead className="bg-[#2b5a60] text-[#b7e2de]">
+            <thead className="bg-[#e7e5e4] text-[#57534e]">
               <tr>
                 <th className="p-2 text-left">Repuesto</th>
                 <th className="p-2 text-left">Descripción</th>
@@ -253,10 +253,10 @@ export default function NuevaFacturaPage() {
             </thead>
             <tbody>
               {items.map((it, i) => (
-                <tr key={i} className="border-t border-[#2f6368] hover:bg-[#2b5a60] transition">
+                <tr key={i} className="border-t border-[#d6d3d1] hover:bg-[#e7e5e4] transition">
                   <td className="p-2">
                     <select
-                      className="pl-3 pr-4 py-1.5 rounded-lg border border-[#2c5a60] bg-[#24474d] text-gray-100 focus:outline-none focus:ring-2 focus:ring-[#36b6b0]"
+                      className="pl-3 pr-4 py-1.5 rounded-lg border border-[#d6d3d1] bg-[#ffffff] text-stone-800 focus:outline-none focus:ring-2 focus:ring-[#c62828]"
                       value={String(it.repuestoId ?? "")}
                       onChange={(e) => {
                         const val = e.target.value as any;
@@ -280,7 +280,7 @@ export default function NuevaFacturaPage() {
                   </td>
                   <td className="p-2">
                     <input
-                      className="pl-3 pr-4 py-1.5 rounded-lg border border-[#2c5a60] bg-[#24474d] text-gray-100"
+                      className="pl-3 pr-4 py-1.5 rounded-lg border border-[#d6d3d1] bg-[#ffffff] text-stone-800"
                       value={it.descripcion}
                       onChange={(e) => updateRow(i, { descripcion: e.target.value })}
                     />
@@ -288,7 +288,7 @@ export default function NuevaFacturaPage() {
                   <td className="p-2 text-right">
                     <input
                       type="number"
-                      className="pl-3 pr-4 py-1.5 rounded-lg border border-[#2c5a60] bg-[#24474d] text-gray-100 text-right"
+                      className="pl-3 pr-4 py-1.5 rounded-lg border border-[#d6d3d1] bg-[#ffffff] text-stone-800 text-right"
                       value={it.cantidad}
                       onChange={(e) => updateRow(i, { cantidad: Number(e.target.value) || 0 })}
                     />
@@ -296,7 +296,7 @@ export default function NuevaFacturaPage() {
                   <td className="p-2 text-right">
                     <input
                       type="number"
-                      className="pl-3 pr-4 py-1.5 rounded-lg border border-[#2c5a60] bg-[#24474d] text-gray-100 text-right"
+                      className="pl-3 pr-4 py-1.5 rounded-lg border border-[#d6d3d1] bg-[#ffffff] text-stone-800 text-right"
                       value={it.precio}
                       onChange={(e) => updateRow(i, { precio: Number(e.target.value) || 0 })}
                     />
@@ -318,7 +318,7 @@ export default function NuevaFacturaPage() {
 
               {items.length === 0 && (
                 <tr>
-                  <td colSpan={6} className="p-4 text-center text-[#b7e2de]">
+                  <td colSpan={6} className="p-4 text-center text-[#57534e]">
                     Agregá al menos un ítem.
                   </td>
                 </tr>
@@ -330,7 +330,7 @@ export default function NuevaFacturaPage() {
         {/* Totales */}
         <div className="flex justify-end text-sm">
           <div className="w-full sm:w-80">
-            <div className="flex justify-between border-t border-[#2f6368] mt-1 pt-2 font-semibold">
+            <div className="flex justify-between border-t border-[#d6d3d1] mt-1 pt-2 font-semibold">
               <span>Total</span>
               <span>{moneyFmt.format(preview.subtotal)}</span>
             </div>
@@ -343,13 +343,13 @@ export default function NuevaFacturaPage() {
         <button
           onClick={submit}
           disabled={saving}
-          className="px-4 py-2 rounded-lg bg-[#2ca6a4] hover:bg-[#249390] disabled:opacity-50 text-white font-semibold shadow-sm"
+          className="px-4 py-2 rounded-lg bg-[#b91c1c] hover:bg-[#991b1b] disabled:opacity-50 text-white font-semibold shadow-sm"
         >
           {saving ? "Guardando…" : "Guardar Comprobante"}
         </button>
         <button
           onClick={() => router.back()}
-          className="px-4 py-2 rounded-lg border border-[#2f6368] bg-[#2b5a60] hover:bg-[#2f6368]"
+          className="px-4 py-2 rounded-lg border border-[#d6d3d1] bg-[#e7e5e4] hover:bg-[#d6d3d1]"
         >
           Cancelar
         </button>

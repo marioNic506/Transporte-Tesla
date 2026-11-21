@@ -9,13 +9,13 @@ export function DownloadFacturaPdfButton({ factura }: Props) {
   const [downloading, setDownloading] = useState(false);
 
   const money = (n: number) =>
-    new Intl.NumberFormat("es-AR", {
+    new Intl.NumberFormat("es-BO", {
       style: "currency",
-      currency: factura?.moneda || "ARS",
+      currency: factura?.moneda || "BOB",
       minimumFractionDigits: 2,
     }).format(n ?? 0);
 
-  const fDate = (d?: string) => (d ? new Date(d).toLocaleDateString("es-AR") : "—");
+  const fDate = (d?: string) => (d ? new Date(d).toLocaleDateString("es-BO") : "—");
 
   const stringify = (v: any) => {
     if (v === null || v === undefined) return "—";
@@ -45,7 +45,7 @@ export function DownloadFacturaPdfButton({ factura }: Props) {
       y += 22;
       doc.setFontSize(12);
       doc.setFont("helvetica", "normal");
-      doc.text("Transporte Emanuel", marginX, y);
+      doc.text("Transporte Tesla · Potosí", marginX, y);
       doc.text(`Fecha de emisión: ${fDate(factura?.fechaEmision)}`, 400, y);
 
       y += 16;
@@ -54,7 +54,7 @@ export function DownloadFacturaPdfButton({ factura }: Props) {
 
       y += 16;
       doc.text(`Proveedor: ${factura?.proveedorNombre ?? ""}`, marginX, y);
-      doc.text(`Moneda: ${factura?.moneda ?? "ARS"}`, 400, y);
+      doc.text(`Moneda: ${factura?.moneda ?? "BOB"}`, 400, y);
 
       y += 16;
       doc.text(`Vencimiento: ${fDate(factura?.fechaVencimiento)}`, marginX, y);

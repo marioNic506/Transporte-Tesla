@@ -114,7 +114,7 @@ const traspasosFiltrados = traspasos?.filter(t => {
               value={form.capacidad_total}
               onChange={(e) => setForm({ ...form, capacidad_total: e.target.value })}
             />
-            <Button type="submit" className="bg-indigo-700 w-100">
+            <Button type="submit" className="bg-red-700 w-100">
               Guardar cambios
             </Button>
           </form>

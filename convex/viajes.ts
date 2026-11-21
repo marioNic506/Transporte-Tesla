@@ -1,5 +1,150 @@
-import { mutation, query } from "./_generated/server";
+import { getAuthUserId } from "@convex-dev/auth/server";
+import {
+  adminMutation as mutation,
+  adminQuery,
+  staffQuery as query,
+} from "./authz";
 import { v, ConvexError } from "convex/values";
+import type { Doc } from "./_generated/dataModel";
+import type { MutationCtx } from "./_generated/server";
+
+type EstadoTerminal = "FINALIZADO" | "CANCELADO";
+
+async function facturasDelViaje(
+  ctx: MutationCtx,
+  viaje: Doc<"viajes">,
+  pasajes: Doc<"pasajes">[]
+) {
+  const delCliente = viaje.clienteId
+    ? await ctx.db
+        .query("facturas_ventas")
+        .withIndex("by_cliente", (q) => q.eq("clienteId", viaje.clienteId!))
+        .collect()
+    : [];
+  const ids = new Set(pasajes.map((pasaje) => pasaje.facturaId));
+  delCliente.forEach((factura) => ids.add(factura._id));
+  const facturas = await Promise.all(
+    Array.from(ids, (facturaId) => ctx.db.get(facturaId))
+  );
+  return facturas.filter(
+    (factura): factura is Doc<"facturas_ventas"> => factura !== null
+  );
+}
+
+async function guardarHistorial(
+  ctx: MutationCtx,
+  viaje: Doc<"viajes">,
+  accion: EstadoTerminal
+) {
+  const registradoPor = await getAuthUserId(ctx);
+  if (!registradoPor) throw new ConvexError("Inicia sesión como administrador.");
+
+  const [chofer, vehiculo, pasajes] = await Promise.all([
+    ctx.db.get(viaje.choferId),
+    viaje.vehiculoId ? ctx.db.get(viaje.vehiculoId) : Promise.resolve(null),
+    ctx.db
+      .query("pasajes")
+      .withIndex("byViaje", (q) => q.eq("viajeId", viaje._id))
+      .collect(),
+  ]);
+  const facturas = await facturasDelViaje(ctx, viaje, pasajes);
+  const pasajeros = await Promise.all(
+    facturas.flatMap((factura) =>
+      factura.items
+        .filter((item) => item.viajeId === viaje._id)
+        .map(async (item) => {
+          const pasajero = await ctx.db.get(factura.clienteId);
+          const pasaje = pasajes.find(
+            (registro) =>
+              registro.facturaId === factura._id &&
+              registro.clienteId === factura.clienteId &&
+              (item.asiento === undefined || registro.asiento === item.asiento)
+          );
+          return {
+            pasajeroId: factura.clienteId,
+            nombre:
+              pasajero?.alias ||
+              pasajero?.razonSocial ||
+              "Pasajero no disponible",
+            documento: pasajero?.cuit ?? "—",
+            direccion: pasajero?.direccion ?? "",
+            ...(pasajero?.telefono ? { telefono: pasajero.telefono } : {}),
+            ...(pasajero?.email ? { email: pasajero.email } : {}),
+            ...(item.asiento ?? pasaje?.asiento
+              ? { asiento: item.asiento ?? pasaje?.asiento }
+              : {}),
+            facturaId: factura._id,
+            facturaNumero: factura.numero,
+            facturaTipo: factura.tipoComprobante,
+            facturaFecha: factura.fecha,
+            facturaHora: factura.hora,
+            facturaSubtotal: factura.subtotal,
+            facturaIva: factura.iva,
+            facturaTotal: factura.total,
+            facturaEstado: factura.estado,
+            descripcion: item.descripcion,
+            cantidad: item.cantidad,
+            precioUnitario: item.precioUnitario,
+            subtotalPasaje: item.subtotal,
+          };
+        })
+    )
+  );
+
+  await ctx.db.insert("viajes_historial", {
+    viajeId: viaje._id,
+    accion,
+    registradoEn: Date.now(),
+    registradoPor,
+    viaje: {
+      ...(viaje.clienteId ? { clienteId: viaje.clienteId } : {}),
+      choferId: viaje.choferId,
+      ...(viaje.vehiculoId ? { vehiculoId: viaje.vehiculoId } : {}),
+      origen: viaje.origen,
+      destino: viaje.destino,
+      ...(viaje.distanciaKm !== undefined
+        ? { distanciaKm: viaje.distanciaKm }
+        : {}),
+      ...(viaje.precioPasaje !== undefined
+        ? { precioPasaje: viaje.precioPasaje }
+        : {}),
+      ...(viaje.fecha ? { fecha: viaje.fecha } : {}),
+      ...(viaje.horaSalida ? { horaSalida: viaje.horaSalida } : {}),
+      estado: accion,
+      ...(viaje.notas ? { notas: viaje.notas } : {}),
+      creadoEn: viaje.creadoEn,
+      ...(viaje.actualizadoEn !== undefined
+        ? { actualizadoEn: viaje.actualizadoEn }
+        : {}),
+    },
+    ...(chofer
+      ? {
+          chofer: {
+            nombre: chofer.nombre,
+            apellido: chofer.apellido,
+            dni: chofer.dni,
+            ...(chofer.telefono ? { telefono: chofer.telefono } : {}),
+            licencia: chofer.licencia,
+            estado: chofer.estado,
+            creadoEn: chofer.creadoEn,
+          },
+        }
+      : {}),
+    ...(vehiculo
+      ? {
+          vehiculo: {
+            nombre: vehiculo.nombre,
+            ...(vehiculo.patente ? { patente: vehiculo.patente } : {}),
+            ...(vehiculo.capacidad !== undefined
+              ? { capacidad: vehiculo.capacidad }
+              : {}),
+            estado: vehiculo.estado,
+          },
+        }
+      : {}),
+    pasajeros,
+  });
+}
 
 /* =========================================================
    📋 VIAJES - CRUD + ESTADÍSTICAS
@@ -8,31 +153,58 @@ import { v, ConvexError } from "convex/values";
 /* ---------- CREAR ---------- */
 export const crear = mutation({
   args: {
-    clienteId: v.id("clientes_ventas"),
+    clienteId: v.optional(v.id("clientes_ventas")),
     choferId: v.id("choferes"),
     vehiculoId: v.optional(v.id("vehiculos")), // ✅ agregado
     origen: v.string(),
     destino: v.string(),
-    distanciaKm: v.number(),
-    estado: v.union(
-      v.literal("PENDIENTE"),
-      v.literal("EN_CURSO"),
-      v.literal("FINALIZADO"),
-      v.literal("CANCELADO")
-    ),
+    precioPasaje: v.number(),
+    fecha: v.string(),
+    horaSalida: v.string(),
   },
   handler: async (ctx, a) => {
-    if (!a.origen || !a.destino)
+    if (!a.origen.trim() || !a.destino.trim())
       throw new ConvexError("Debe indicar origen y destino.");
+    if (a.origen.trim() === a.destino.trim())
+      throw new ConvexError("El origen y el destino deben ser diferentes.");
+    if (!Number.isFinite(a.precioPasaje) || a.precioPasaje <= 0) {
+      throw new ConvexError("El precio por pasaje debe ser mayor que cero.");
+    }
+
+    const timestampSalida = Date.parse(
+      `${a.fecha}T${a.horaSalida}:00-04:00`
+    );
+    if (!Number.isFinite(timestampSalida) || timestampSalida <= Date.now()) {
+      throw new ConvexError("La fecha y hora de salida deben ser futuras.");
+    }
+
+    const vehiculo = a.vehiculoId ? await ctx.db.get(a.vehiculoId) : null;
+    if (
+      !vehiculo ||
+      vehiculo.estado !== "OPERATIVO" ||
+      !Number.isInteger(vehiculo.capacidad) ||
+      !vehiculo.capacidad ||
+      vehiculo.capacidad < 1
+    ) {
+      throw new ConvexError(
+        "Asigna un bus operativo y registra su capacidad de asientos."
+      );
+    }
+    const chofer = await ctx.db.get(a.choferId);
+    if (!chofer || chofer.estado !== "ACTIVO") {
+      throw new ConvexError("Selecciona un conductor activo.");
+    }
 
     const nuevoViajeId = await ctx.db.insert("viajes", {
-      clienteId: a.clienteId,
+      ...(a.clienteId ? { clienteId: a.clienteId } : {}),
       choferId: a.choferId,
       vehiculoId: a.vehiculoId, // ✅ agregado
       origen: a.origen.trim(),
       destino: a.destino.trim(),
-      distanciaKm: a.distanciaKm,
-      estado: a.estado ?? "PENDIENTE",
+      precioPasaje: a.precioPasaje,
+      fecha: a.fecha,
+      horaSalida: a.horaSalida,
+      estado: "PENDIENTE",
       creadoEn: Date.now(),
     });
 
@@ -49,7 +221,9 @@ export const actualizar = mutation({
     vehiculoId: v.optional(v.id("vehiculos")), // ✅ agregado
     origen: v.optional(v.string()),
     destino: v.optional(v.string()),
-    distanciaKm: v.optional(v.number()),
+    precioPasaje: v.optional(v.number()),
+    fecha: v.optional(v.string()),
+    horaSalida: v.optional(v.string()),
     estado: v.optional(
       v.union(
         v.literal("PENDIENTE"),
@@ -62,6 +236,52 @@ export const actualizar = mutation({
   handler: async (ctx, a) => {
     const viaje = await ctx.db.get(a.id);
     if (!viaje) throw new ConvexError("Viaje no encontrado.");
+    if (viaje.archivadoEn) {
+      throw new ConvexError("Restaura el viaje archivado antes de editarlo.");
+    }
+    if (
+      a.precioPasaje !== undefined &&
+      (!Number.isFinite(a.precioPasaje) || a.precioPasaje <= 0)
+    ) {
+      throw new ConvexError("El precio por pasaje debe ser mayor que cero.");
+    }
+
+    const pasajes = await ctx.db
+      .query("pasajes")
+      .withIndex("byViaje", (q) => q.eq("viajeId", a.id))
+      .collect();
+    const ventasAnteriores = await facturasDelViaje(ctx, viaje, pasajes);
+    const ventaRegistrada = ventasAnteriores.some((factura) =>
+      factura.items.some((item) => item.viajeId === a.id)
+    );
+    const cambioSalida =
+      (a.clienteId !== undefined && a.clienteId !== viaje.clienteId) ||
+      (a.choferId !== undefined && a.choferId !== viaje.choferId) ||
+      (a.vehiculoId !== undefined && a.vehiculoId !== viaje.vehiculoId) ||
+      (a.origen !== undefined && a.origen.trim() !== viaje.origen) ||
+      (a.destino !== undefined && a.destino.trim() !== viaje.destino) ||
+      (a.precioPasaje !== undefined &&
+        a.precioPasaje !== viaje.precioPasaje) ||
+      (a.fecha !== undefined && a.fecha !== viaje.fecha) ||
+      (a.horaSalida !== undefined && a.horaSalida !== viaje.horaSalida);
+    if ((pasajes.length || ventaRegistrada) && cambioSalida) {
+      throw new ConvexError(
+        "El viaje tiene pasajes vendidos: no cambies su ruta, horario, precio, conductor ni bus. Puedes finalizarlo o cancelarlo."
+      );
+    }
+
+    let accionHistorial: EstadoTerminal | undefined;
+    if (a.estado && a.estado !== viaje.estado) {
+      if (viaje.estado === "FINALIZADO" || viaje.estado === "CANCELADO") {
+        throw new ConvexError("Un viaje finalizado o cancelado no se puede reabrir.");
+      }
+      if (viaje.estado === "EN_CURSO" && a.estado === "PENDIENTE") {
+        throw new ConvexError("Un viaje en curso no puede volver a pendiente.");
+      }
+      if (a.estado === "FINALIZADO" || a.estado === "CANCELADO") {
+        accionHistorial = a.estado;
+      }
+    }
 
     await ctx.db.patch(a.id, {
       ...(a.clienteId ? { clienteId: a.clienteId } : {}),
@@ -69,10 +289,21 @@ export const actualizar = mutation({
       ...(a.vehiculoId ? { vehiculoId: a.vehiculoId } : {}), // ✅ agregado
       ...(a.origen ? { origen: a.origen.trim() } : {}),
       ...(a.destino ? { destino: a.destino.trim() } : {}),
-      ...(a.distanciaKm !== undefined ? { distanciaKm: a.distanciaKm } : {}),
+      ...(a.precioPasaje !== undefined
+        ? { precioPasaje: a.precioPasaje }
+        : {}),
+      ...(a.fecha !== undefined ? { fecha: a.fecha || undefined } : {}),
+      ...(a.horaSalida !== undefined
+        ? { horaSalida: a.horaSalida || undefined }
+        : {}),
       ...(a.estado ? { estado: a.estado } : {}),
       actualizadoEn: Date.now(),
     });
+    if (accionHistorial) {
+      const viajeActualizado = await ctx.db.get(a.id);
+      if (!viajeActualizado) throw new ConvexError("Viaje no encontrado.");
+      await guardarHistorial(ctx, viajeActualizado, accionHistorial);
+    }
   },
 });
 
@@ -80,7 +311,13 @@ export const actualizar = mutation({
 export const listarConNombres = query({
   args: {},
   handler: async (ctx) => {
-    const viajes = await ctx.db.query("viajes").order("desc").collect();
+    const userId = await getAuthUserId(ctx);
+    const user = userId ? await ctx.db.get(userId) : null;
+    const todosLosViajes = await ctx.db.query("viajes").order("desc").collect();
+    const viajes =
+      user?.role === "admin"
+        ? todosLosViajes
+        : todosLosViajes.filter((viaje) => !viaje.archivadoEn);
 
     const cacheClientes = new Map();
     const cacheChoferes = new Map();
@@ -89,10 +326,10 @@ export const listarConNombres = query({
     const resultados = await Promise.all(
       viajes.map(async (v) => {
         // Cliente
-        if (!cacheClientes.has(v.clienteId)) {
+        if (v.clienteId && !cacheClientes.has(v.clienteId)) {
           cacheClientes.set(v.clienteId, await ctx.db.get(v.clienteId));
         }
-        const cliente = cacheClientes.get(v.clienteId);
+        const cliente = v.clienteId ? cacheClientes.get(v.clienteId) : null;
 
         // Chofer
         if (!cacheChoferes.has(v.choferId)) {
@@ -111,7 +348,7 @@ export const listarConNombres = query({
 
         return {
           ...v,
-          clienteNombre: cliente?.razonSocial || cliente?.alias || "—",
+          clienteNombre: cliente?.razonSocial || cliente?.alias || "Salida abierta",
           choferNombre: chofer
             ? `${chofer.nombre ?? ""} ${chofer.apellido ?? ""}`.trim()
             : "—",
@@ -137,53 +374,81 @@ export const obtener = query({
 
 
 
-/* ---------- ELIMINAR ---------- */
-export const eliminar = mutation({
+/* ---------- ARCHIVAR ---------- */
+export const archivar = mutation({
   args: { id: v.id("viajes") },
-  handler: async (ctx, a) => {
-    const viaje = await ctx.db.get(a.id);
+  handler: async (ctx, { id }) => {
+    const viaje = await ctx.db.get(id);
     if (!viaje) throw new ConvexError("Viaje no encontrado.");
-    await ctx.db.delete(a.id);
+    if (viaje.estado !== "FINALIZADO" && viaje.estado !== "CANCELADO") {
+      throw new ConvexError("Finaliza o cancela el viaje antes de archivarlo.");
+    }
+    if (viaje.archivadoEn) throw new ConvexError("El viaje ya está archivado.");
+
+    const historial = await ctx.db
+      .query("viajes_historial")
+      .withIndex("by_viaje", (q) => q.eq("viajeId", id))
+      .collect();
+    if (!historial.some((registro) => registro.accion === viaje.estado)) {
+      await guardarHistorial(ctx, viaje, viaje.estado);
+    }
+
+    await ctx.db.patch(id, {
+      archivadoEn: Date.now(),
+      actualizadoEn: Date.now(),
+    });
   },
 });
 
+export const restaurar = mutation({
+  args: { id: v.id("viajes") },
+  handler: async (ctx, { id }) => {
+    const viaje = await ctx.db.get(id);
+    if (!viaje) throw new ConvexError("Viaje no encontrado.");
+    if (!viaje.archivadoEn) throw new ConvexError("El viaje no está archivado.");
 
+    await ctx.db.patch(id, {
+      archivadoEn: undefined,
+      actualizadoEn: Date.now(),
+    });
+  },
+});
+
+export const historialDeViaje = adminQuery({
+  args: { viajeId: v.id("viajes") },
+  handler: async (ctx, { viajeId }) => {
+    return await ctx.db
+      .query("viajes_historial")
+      .withIndex("by_viaje", (q) => q.eq("viajeId", viajeId))
+      .order("desc")
+      .collect();
+  },
+});
 
 /* ---------- ESTADÍSTICAS ---------- */
 export const estadisticas = query({
   args: {},
   handler: async (ctx) => {
     const viajes = await ctx.db.query("viajes").collect();
-
-    const total = viajes.length;
-    const pendientes = viajes.filter((v) => v.estado === "PENDIENTE").length;
-    const enCurso = viajes.filter((v) => v.estado === "EN_CURSO").length;
-    const finalizados = viajes.filter((v) => v.estado === "FINALIZADO").length;
-    const cancelados = viajes.filter((v) => v.estado === "CANCELADO").length;
-
-    const totalDistancia = viajes.reduce(
-      (acc, v) => acc + (v.distanciaKm || 0),
-      0
-    );
-    const promedioDistancia = total ? totalDistancia / total : 0;
+    const activos = viajes.filter((viaje) => !viaje.archivadoEn);
 
     return {
-      total,
-      pendientes,
-      enCurso,
-      finalizados,
-      cancelados,
-      totalDistancia,
-      promedioDistancia,
+      total: activos.length,
+      pendientes: activos.filter((viaje) => viaje.estado === "PENDIENTE").length,
+      enCurso: activos.filter((viaje) => viaje.estado === "EN_CURSO").length,
+      finalizados: activos.filter((viaje) => viaje.estado === "FINALIZADO").length,
+      cancelados: activos.filter((viaje) => viaje.estado === "CANCELADO").length,
     };
   },
 });
-export const listarConVehiculoYTarifa = query({
+
+export const listarConVehiculoYPrecio = query({
   handler: async (ctx) => {
-    const viajes = await ctx.db.query("viajes").collect();
+    const viajes = (await ctx.db.query("viajes").collect()).filter(
+      (viaje) => !viaje.archivadoEn
+    );
     const vehiculos = await ctx.db.query("vehiculos").collect();
     const tipos = await ctx.db.query("tipos_vehiculo").collect();
-    const tarifas = await ctx.db.query("tarifas_vehiculos").collect();
 
     return viajes.map((v) => {
       // Buscar el vehículo asociado
@@ -194,9 +459,11 @@ export const listarConVehiculoYTarifa = query({
         return {
           ...v,
           vehiculoNombre: "Sin vehículo",
+          capacidad: 0,
+          vehiculoEstado: null,
           tipoVehiculoNombre: "Sin tipo",
           tipoVehiculoId: null,
-          tarifaPrecioKm: 0,
+          precioPasaje: v.precioPasaje ?? 0,
         };
       }
 
@@ -205,18 +472,196 @@ export const listarConVehiculoYTarifa = query({
         (t) => t._id === vehiculo.tipoVehiculoId
       );
 
-      // Buscar la tarifa asociada al tipo de vehículo
-      const tarifa = tarifas.find(
-        (t) => t.tipoVehiculoId === tipoVehiculo?._id
-      );
-
       return {
         ...v,
         vehiculoNombre: vehiculo.nombre ?? "—",
+        capacidad: vehiculo.capacidad ?? 0,
+        vehiculoEstado: vehiculo.estado,
         tipoVehiculoNombre: tipoVehiculo?.nombre ?? "Sin tipo",
         tipoVehiculoId: tipoVehiculo?._id ?? null,
-        tarifaPrecioKm: tarifa?.precioKm ?? 0,
+        precioPasaje: v.precioPasaje ?? 0,
       };
     });
+  },
+});
+
+export const asientosDelViaje = query({
+  args: { viajeId: v.id("viajes") },
+  handler: async (ctx, { viajeId }) => {
+    const viaje = await ctx.db.get(viajeId);
+    if (!viaje) throw new ConvexError("Salida no encontrada.");
+
+    const vehiculo = viaje.vehiculoId
+      ? await ctx.db.get(viaje.vehiculoId)
+      : null;
+    const pasajes = await ctx.db
+      .query("pasajes")
+      .withIndex("byViaje", (q) => q.eq("viajeId", viajeId))
+      .collect();
+    const ventasAnteriores = viaje.clienteId
+      ? await ctx.db
+          .query("facturas_ventas")
+          .withIndex("by_cliente", (q) =>
+            q.eq("clienteId", viaje.clienteId!)
+          )
+          .collect()
+      : [];
+    const ventaSinAsiento = ventasAnteriores.some((factura) =>
+      factura.items.some(
+        (item) => item.viajeId === viajeId && item.asiento === undefined
+      )
+    );
+
+    return {
+      capacidad: vehiculo?.capacidad ?? 0,
+      asientosVendidos: pasajes.map((pasaje) => pasaje.asiento),
+      ventaSinAsiento,
+    };
+  },
+});
+
+export const manifiesto = query({
+  args: { id: v.id("viajes") },
+  handler: async (ctx, { id }) => {
+    const viaje = await ctx.db.get(id);
+    if (!viaje) throw new ConvexError("Viaje no encontrado.");
+    const userId = await getAuthUserId(ctx);
+    const user = userId ? await ctx.db.get(userId) : null;
+    if (user?.role === "vendedor" && viaje.archivadoEn) {
+      throw new ConvexError("No se puede consultar el manifiesto de un viaje archivado.");
+    }
+
+    const [chofer, vehiculo, pasajes, facturasConBoletos] = await Promise.all([
+      ctx.db.get(viaje.choferId),
+      viaje.vehiculoId ? ctx.db.get(viaje.vehiculoId) : Promise.resolve(null),
+      ctx.db
+        .query("pasajes")
+        .withIndex("byViaje", (q) => q.eq("viajeId", id))
+        .collect(),
+      ctx.db.query("facturas_ventas").collect(),
+    ]);
+
+    const asientosRegistrados = new Set(
+      pasajes.map((pasaje) => `${pasaje.facturaId}:${pasaje.asiento}`)
+    );
+    const pasajerosRegistrados = new Set(
+      pasajes.map(
+        (pasaje) =>
+          `${pasaje.facturaId}:${pasaje.pasajeroNombre ?? ""}:${pasaje.pasajeroDocumento ?? ""}`
+      )
+    );
+    const registrosLegados = facturasConBoletos.flatMap((factura) =>
+      factura.items.flatMap((item, index) => {
+        if (item.viajeId !== id) return [];
+
+        const yaRegistrado =
+          item.asiento !== undefined
+            ? asientosRegistrados.has(`${factura._id}:${item.asiento}`)
+            : Boolean(item.pasajeroNombre || item.pasajeroDocumento) &&
+              pasajerosRegistrados.has(
+                `${factura._id}:${item.pasajeroNombre ?? ""}:${item.pasajeroDocumento ?? ""}`
+              );
+        if (yaRegistrado) return [];
+
+        return [
+          {
+            clave: `${factura._id}-${index}`,
+            facturaId: factura._id,
+            asiento: item.asiento ?? null,
+            clienteId: factura.clienteId,
+            pasajeroNombre: item.pasajeroNombre,
+            pasajeroDocumento: item.pasajeroDocumento,
+          },
+        ];
+      })
+    );
+
+    const registros = [
+      ...pasajes.map((pasaje) => ({
+        clave: pasaje._id,
+        facturaId: pasaje.facturaId,
+        asiento: pasaje.asiento,
+        clienteId: pasaje.clienteId,
+        pasajeroNombre: pasaje.pasajeroNombre,
+        pasajeroDocumento: pasaje.pasajeroDocumento,
+      })),
+      ...registrosLegados,
+    ];
+    const facturaIds = Array.from(
+      new Set(registros.map((registro) => registro.facturaId))
+    );
+    const facturas = (
+      await Promise.all(facturaIds.map((facturaId) => ctx.db.get(facturaId)))
+    ).filter(
+      (factura): factura is Doc<"facturas_ventas"> => factura !== null
+    );
+    const facturasPorId = new Map(
+      facturas.map((factura) => [factura._id, factura] as const)
+    );
+    const vendedorIds = Array.from(
+      new Set(
+        facturas.flatMap((factura) =>
+          factura.vendedorId ? [factura.vendedorId] : []
+        )
+      )
+    );
+    const vendedores = (
+      await Promise.all(vendedorIds.map((vendedorId) => ctx.db.get(vendedorId)))
+    ).filter((vendedor): vendedor is Doc<"users"> => vendedor !== null);
+    const vendedoresPorId = new Map(
+      vendedores.map((vendedor) => [vendedor._id, vendedor] as const)
+    );
+    const pasajeros = await Promise.all(
+      registros.map(async (registro) => {
+        const pasajero = await ctx.db.get(registro.clienteId);
+        const factura = facturasPorId.get(registro.facturaId);
+        const vendedor = factura?.vendedorId
+          ? vendedoresPorId.get(factura.vendedorId)
+          : null;
+        return {
+          clave: registro.clave,
+          asiento: registro.asiento,
+          nombre:
+            registro.pasajeroNombre ||
+            pasajero?.alias ||
+            pasajero?.razonSocial ||
+            "Pasajero no disponible",
+          ci: registro.pasajeroDocumento || pasajero?.cuit || "—",
+          vendedor:
+            vendedor?.name?.trim() ||
+            (factura?.vendedorId ? "Vendedor no disponible" : "No registrado"),
+        };
+      })
+    );
+
+    pasajeros.sort(
+      (a, b) =>
+        (a.asiento ?? Number.POSITIVE_INFINITY) -
+        (b.asiento ?? Number.POSITIVE_INFINITY)
+    );
+
+    return {
+      viaje: {
+        origen: viaje.origen,
+        destino: viaje.destino,
+        fecha: viaje.fecha ?? "",
+        horaSalida: viaje.horaSalida ?? "",
+        estado: viaje.estado,
+      },
+      chofer: chofer
+        ? {
+            nombre: `${chofer.nombre} ${chofer.apellido}`.trim(),
+            licencia: chofer.licencia,
+          }
+        : null,
+      vehiculo: vehiculo
+        ? {
+            nombre: vehiculo.nombre,
+            patente: vehiculo.patente ?? "—",
+            capacidad: vehiculo.capacidad ?? 0,
+          }
+        : null,
+      pasajeros,
+    };
   },
 });

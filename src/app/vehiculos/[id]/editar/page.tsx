@@ -3,10 +3,14 @@
 import React, { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { useMutation, useQuery } from "convex/react";
+import Image from "next/image";
 import { api } from "@convex/_generated/api";
 import { ArrowLeft, Save, Pencil, AlertCircle } from "lucide-react";
 import Link from "next/link";
 import type { Id } from "@convex/_generated/dataModel";
+import { uploadImage } from "@/lib/upload-image";
+
+type EstadoVehiculo = "OPERATIVO" | "MANTENIMIENTO" | "FUERA_SERVICIO";
 
 export default function EditarVehiculoPage() {
   const { id } = useParams<{ id: string }>();
@@ -16,17 +20,35 @@ export default function EditarVehiculoPage() {
   const marcas = useQuery(api.marcas_vehiculos.listar, {}) ?? [];
   const tipos = useQuery(api.tipos_vehiculo.listar, {}) ?? [];
   const actualizar = useMutation(api.vehiculos.actualizar);
+  const generarUrlImagen = useMutation(api.vehiculos.generarUrlImagen);
+  const eliminarImagenTemporal = useMutation(api.vehiculos.eliminarImagenTemporal);
 
-  const v = vehiculos.find((x: any) => String(x._id) === String(id));
+  const v = vehiculos.find((x) => String(x._id) === String(id));
 
-  const [form, setForm] = useState({
+  const [form, setForm] = useState<{
+    nombre: string;
+    marcaVehiculoId: string;
+    patente: string;
+    tipo: string;
+    capacidad: string;
+    anio: string;
+    descripcion: string;
+    caracteristicas: string;
+    estado: EstadoVehiculo;
+  }>({
     nombre: "",
     marcaVehiculoId: "",
     patente: "",
     tipo: "",
     capacidad: "",
+    anio: "",
+    descripcion: "",
+    caracteristicas: "",
     estado: "OPERATIVO",
   });
+  const [fotoExterior, setFotoExterior] = useState<File | null>(null);
+  const [fotoInterior, setFotoInterior] = useState<File | null>(null);
+  const [error, setError] = useState("");
 
   useEffect(() => {
     if (v) {
@@ -36,6 +58,9 @@ export default function EditarVehiculoPage() {
         patente: v.patente ?? "",
         tipo: v.tipoVehiculoId ? String(v.tipoVehiculoId) : "", // ✅ corregido
         capacidad: v.capacidad ? String(v.capacidad) : "",
+        anio: v.anio ? String(v.anio) : "",
+        descripcion: v.descripcion ?? "",
+        caracteristicas: v.caracteristicas?.join("\n") ?? "",
         estado: v.estado ?? "OPERATIVO",
       });
     }
@@ -43,36 +68,76 @@ export default function EditarVehiculoPage() {
 
   if (!v)
     return (
-      <div className="min-h-screen bg-[#0d1b1e] text-[#e8f9f9] flex items-center justify-center">
+      <div className="min-h-screen bg-[#faf9f7] text-[#292524] flex items-center justify-center">
         No se encontró el vehículo.
       </div>
     );
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
-    await actualizar({
-      id: v!._id as Id<"vehiculos">,
-      nombre: form.nombre,
-      marcaVehiculoId: form.marcaVehiculoId
-        ? (form.marcaVehiculoId as Id<"marcas_vehiculos">)
-        : v!.marcaVehiculoId,
-      patente: form.patente || undefined,
-      tipoVehiculoId: form.tipo
-        ? (form.tipo as Id<"tipos_vehiculo">)
-        : v!.tipoVehiculoId, // ✅ corregido
-      capacidad: form.capacidad ? Number(form.capacidad) : undefined,
-      estado: form.estado as any,
-    });
-    router.push(`/vehiculos/${String(v!._id)}`);
+    setError("");
+    const imagenesSubidas: Id<"_storage">[] = [];
+    try {
+      const fotoExteriorStorageId = fotoExterior
+        ? await uploadImage(fotoExterior, () => generarUrlImagen({}))
+        : undefined;
+      if (fotoExteriorStorageId) imagenesSubidas.push(fotoExteriorStorageId);
+      const fotoInteriorStorageId = fotoInterior
+        ? await uploadImage(fotoInterior, () => generarUrlImagen({}))
+        : undefined;
+      if (fotoInteriorStorageId) imagenesSubidas.push(fotoInteriorStorageId);
+      await actualizar({
+        id: v!._id as Id<"vehiculos">,
+        nombre: form.nombre,
+        marcaVehiculoId: form.marcaVehiculoId
+          ? (form.marcaVehiculoId as Id<"marcas_vehiculos">)
+          : v!.marcaVehiculoId,
+        patente: form.patente || undefined,
+        tipoVehiculoId: form.tipo
+          ? (form.tipo as Id<"tipos_vehiculo">)
+          : v!.tipoVehiculoId,
+        capacidad: form.capacidad ? Number(form.capacidad) : undefined,
+        anio: form.anio ? Number(form.anio) : undefined,
+        descripcion: form.descripcion.trim(),
+        caracteristicas: form.caracteristicas
+          .split("\n")
+          .map((item) => item.trim())
+          .filter(Boolean),
+        fotoExteriorStorageId,
+        fotoInteriorStorageId,
+        estado: form.estado,
+      });
+      imagenesSubidas.length = 0;
+      router.push(`/vehiculos/${String(v!._id)}`);
+    } catch (cause) {
+      let cleanupFailed = false;
+      for (const storageId of imagenesSubidas) {
+        try {
+          await eliminarImagenTemporal({ storageId });
+        } catch (cleanupError) {
+          console.error(cleanupError);
+          cleanupFailed = true;
+        }
+      }
+      const message =
+        cause instanceof Error
+          ? cause.message.replace(/^Uncaught Error:\s*/, "")
+          : "No se pudo actualizar el vehículo.";
+      setError(
+        cleanupFailed
+          ? `${message} No se pudo limpiar una imagen temporal; contacta a administración.`
+          : message,
+      );
+    }
   }
 
   return (
-    <main className="min-h-screen bg-[#0d1b1e] text-[#e8f9f9] px-6 py-10 flex flex-col items-center">
+    <main className="min-h-screen bg-[#faf9f7] text-[#292524] px-6 py-10 flex flex-col items-center">
       {/* HEADER */}
-      <div className="max-w-2xl w-full mb-8 flex items-center gap-2 text-[#36b6b0]">
+      <div className="max-w-2xl w-full mb-8 flex items-center gap-2 text-[#c62828]">
         <Link
           href={`/vehiculos/${String(v._id)}`}
-          className="flex items-center gap-1 hover:text-[#2ca6a4] transition"
+          className="flex items-center gap-1 hover:text-[#b91c1c] transition"
         >
           <ArrowLeft size={20} />
           <span className="text-sm font-medium">Volver</span>
@@ -82,8 +147,8 @@ export default function EditarVehiculoPage() {
       {/* TÍTULO */}
       <div className="flex flex-col gap-2 mb-6 max-w-2xl w-full">
         <div className="flex items-center gap-3">
-          <Pencil size={28} className="text-[#36b6b0]" />
-          <h1 className="text-3xl font-semibold tracking-wide text-[#e8f9f9]">
+          <Pencil size={28} className="text-[#c62828]" />
+          <h1 className="text-3xl font-semibold tracking-wide text-[#292524]">
             Editar Vehículo
           </h1>
         </div>
@@ -93,15 +158,20 @@ export default function EditarVehiculoPage() {
       </div>
 
       {/* CARD PRINCIPAL */}
-      <article className="w-full max-w-2xl bg-[#1b3a3f] border border-[#2f6368] rounded-xl shadow-lg p-8 space-y-5">
+      <article className="w-full max-w-2xl bg-[#faf9f7] border border-[#d6d3d1] rounded-xl shadow-lg p-8 space-y-5">
         <form onSubmit={onSubmit} className="space-y-5">
+          {error && (
+            <p role="alert" className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">
+              {error}
+            </p>
+          )}
           <Field label="Nombre / Alias">
             <input
               value={form.nombre}
               onChange={(e) => setForm({ ...form, nombre: e.target.value })}
               placeholder="Ej: Colectivo A-22"
               required
-              className="w-full px-4 py-2 rounded-lg border border-[#2f6368] bg-[#24474d] text-[#e8f9f9] focus:ring-2 focus:ring-[#36b6b0] placeholder-[#9abdbd]"
+              className="w-full px-4 py-2 rounded-lg border border-[#d6d3d1] bg-[#ffffff] text-[#292524] focus:ring-2 focus:ring-[#c62828] placeholder-[#9abdbd]"
             />
           </Field>
 
@@ -111,10 +181,10 @@ export default function EditarVehiculoPage() {
               onChange={(e) =>
                 setForm({ ...form, marcaVehiculoId: e.target.value })
               }
-              className="w-full px-4 py-2 rounded-lg border border-[#2f6368] bg-[#24474d] text-[#e8f9f9] focus:ring-2 focus:ring-[#36b6b0]"
+              className="w-full px-4 py-2 rounded-lg border border-[#d6d3d1] bg-[#ffffff] text-[#292524] focus:ring-2 focus:ring-[#c62828]"
             >
               <option value="">Seleccionar marca...</option>
-              {marcas.map((m: any) => (
+              {marcas.map((m) => (
                 <option key={m._id} value={String(m._id)}>
                   {m.nombre}
                 </option>
@@ -122,15 +192,23 @@ export default function EditarVehiculoPage() {
             </select>
           </Field>
 
-          <Field label="Patente">
+          <Field label="Placa">
             <input
               value={form.patente}
               onChange={(e) =>
-                setForm({ ...form, patente: e.target.value.toUpperCase() })
+                setForm({
+                  ...form,
+                  patente: e.target.value.trim().replace(/\s+/g, "").toUpperCase(),
+                })
               }
-              placeholder="ABC123"
-              className="w-full px-4 py-2 rounded-lg border border-[#2f6368] bg-[#24474d] text-[#e8f9f9] focus:ring-2 focus:ring-[#36b6b0] placeholder-[#9abdbd]"
+              placeholder="BO-001 o DEMO-BO-005"
+              pattern="[A-Za-z0-9]+(-[A-Za-z0-9]+)*"
+              title="Usa letras, números y guiones; por ejemplo BO-001 o DEMO-BO-005."
+              className="w-full px-4 py-2 rounded-lg border border-[#d6d3d1] bg-[#ffffff] text-[#292524] focus:ring-2 focus:ring-[#c62828] placeholder-[#9abdbd]"
             />
+            <span className="text-xs text-stone-500">
+            Código de flota o placa, por ejemplo BO-001 o DEMO-BO-005.
+            </span>
           </Field>
 
           {/* ✅ Tipos dinámicos desde Convex */}
@@ -139,10 +217,10 @@ export default function EditarVehiculoPage() {
               <select
                 value={form.tipo}
                 onChange={(e) => setForm({ ...form, tipo: e.target.value })}
-                className="w-full px-4 py-2 rounded-lg border border-[#2f6368] bg-[#24474d] text-[#e8f9f9] focus:ring-2 focus:ring-[#36b6b0]"
+                className="w-full px-4 py-2 rounded-lg border border-[#d6d3d1] bg-[#ffffff] text-[#292524] focus:ring-2 focus:ring-[#c62828]"
               >
                 <option value="">Seleccionar tipo...</option>
-                {tipos.map((t: any) => (
+                {tipos.map((t) => (
                   <option key={t._id} value={String(t._id)}>
                     {t.nombre}
                   </option>
@@ -156,13 +234,70 @@ export default function EditarVehiculoPage() {
             )}
           </Field>
 
-          <Field label="Capacidad (personas)">
+          <Field label="Asientos del bus">
             <input
               type="number"
+              min="1"
+              step="1"
               value={form.capacidad}
               onChange={(e) => setForm({ ...form, capacidad: e.target.value })}
               placeholder="Ej: 45"
-              className="w-full px-4 py-2 rounded-lg border border-[#2f6368] bg-[#24474d] text-[#e8f9f9] focus:ring-2 focus:ring-[#36b6b0] placeholder-[#9abdbd]"
+              className="w-full px-4 py-2 rounded-lg border border-[#d6d3d1] bg-[#ffffff] text-[#292524] focus:ring-2 focus:ring-[#c62828] placeholder-stone-500"
+            />
+          </Field>
+
+          <Field label="Año de fabricación">
+            <input
+              type="number"
+              min="1900"
+              max={new Date().getFullYear() + 1}
+              step="1"
+              value={form.anio}
+              onChange={(e) => setForm({ ...form, anio: e.target.value })}
+              className="w-full rounded-lg border border-[#d6d3d1] bg-white px-4 py-2 text-[#292524]"
+            />
+          </Field>
+
+          <Field label="Descripción">
+            <textarea
+              value={form.descripcion}
+              onChange={(e) => setForm({ ...form, descripcion: e.target.value })}
+              maxLength={2000}
+              rows={3}
+              className="w-full rounded-lg border border-[#d6d3d1] bg-white px-4 py-2 text-[#292524]"
+            />
+          </Field>
+
+          <Field label="Características (una por línea)">
+            <textarea
+              value={form.caracteristicas}
+              onChange={(e) => setForm({ ...form, caracteristicas: e.target.value })}
+              rows={4}
+              className="w-full rounded-lg border border-[#d6d3d1] bg-white px-4 py-2 text-[#292524]"
+            />
+          </Field>
+
+          <Field label="Reemplazar foto exterior">
+            {v.fotoExteriorUrl && (
+              <Image src={v.fotoExteriorUrl} alt={`Exterior de ${v.nombre}`} width={256} height={128} unoptimized className="mb-2 h-32 rounded-lg object-cover" />
+            )}
+            <input
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              onChange={(e) => setFotoExterior(e.target.files?.[0] ?? null)}
+              className="w-full rounded-lg border border-stone-300 bg-white px-4 py-2 text-stone-800"
+            />
+          </Field>
+
+          <Field label="Reemplazar foto interior">
+            {v.fotoInteriorUrl && (
+              <Image src={v.fotoInteriorUrl} alt={`Interior de ${v.nombre}`} width={256} height={128} unoptimized className="mb-2 h-32 rounded-lg object-cover" />
+            )}
+            <input
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              onChange={(e) => setFotoInterior(e.target.files?.[0] ?? null)}
+              className="w-full rounded-lg border border-stone-300 bg-white px-4 py-2 text-stone-800"
             />
           </Field>
 
@@ -178,7 +313,7 @@ export default function EditarVehiculoPage() {
                     | "FUERA_SERVICIO",
                 })
               }
-              className="w-full px-4 py-2 rounded-lg border border-[#2f6368] bg-[#24474d] text-[#e8f9f9] focus:ring-2 focus:ring-[#36b6b0]"
+              className="w-full px-4 py-2 rounded-lg border border-[#d6d3d1] bg-[#ffffff] text-[#292524] focus:ring-2 focus:ring-[#c62828]"
             >
               <option value="OPERATIVO">Operativo</option>
               <option value="MANTENIMIENTO">Mantenimiento</option>
@@ -191,13 +326,13 @@ export default function EditarVehiculoPage() {
             <button
               type="button"
               onClick={() => router.back()}
-              className="px-5 py-2.5 rounded-lg bg-[#284b4f] hover:bg-[#2f6368] text-[#e8f9f9] font-medium transition shadow-sm"
+              className="px-5 py-2.5 rounded-lg bg-[#284b4f] hover:bg-[#d6d3d1] text-[#292524] font-medium transition shadow-sm"
             >
               Cancelar
             </button>
             <button
               type="submit"
-              className="flex items-center gap-2 px-5 py-2.5 rounded-lg bg-[#36b6b0] hover:bg-[#2ca6a4] text-white font-semibold shadow-md transition"
+              className="flex items-center gap-2 px-5 py-2.5 rounded-lg bg-[#c62828] hover:bg-[#b91c1c] text-white font-semibold shadow-md transition"
             >
               <Save size={18} />
               Guardar Cambios
@@ -213,7 +348,7 @@ export default function EditarVehiculoPage() {
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div className="flex flex-col gap-2">
-      <label className="text-sm font-medium text-[#b5d9d7] tracking-wide">
+      <label className="text-sm font-medium tracking-wide text-stone-700">
         {label}
       </label>
       {children}

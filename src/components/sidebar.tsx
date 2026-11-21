@@ -1,279 +1,175 @@
 "use client";
 
-import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useAuthActions } from "@convex-dev/auth/react";
 import {
-  Globe,
-  Home,
-  Wrench,
-  Clock,
-  Box,
-  Users2Icon,
+  Bus,
+  ClipboardList,
   FileText,
+  Gauge,
+  LogOut,
+  QrCode,
   Receipt,
-  User2Icon,
-  ChevronDown,
-  ChevronRight,
-  Menu,
-  Truck,
-  Briefcase,
-  DollarSign,
   Settings,
-  WrenchIcon,
-  Car,
-  UserCog,
-  LayoutDashboard,
-  ReceiptCent,
+  Truck,
+  Users,
+  Wrench,
 } from "lucide-react";
 
-// -------------------------
-// 🔹 Tipos
-// -------------------------
-type MenuItemProps = {
-  icon: React.ComponentType<{ size?: number }>;
-  label: string;
-  isActive?: boolean;
-  onClick?: () => void;
-  hasSubmenu?: boolean;
-  isOpen?: boolean;
+type Role = "admin" | "vendedor" | "cliente";
+type Icon = typeof Gauge;
+type MenuLink = { href: string; label: string; icon: Icon };
+type MenuGroup = { label: string; links: MenuLink[] };
+
+const menuByRole: Record<Role, MenuGroup[]> = {
+  admin: [
+    {
+      label: "Panel",
+      links: [
+        { href: "/admin", label: "Administración", icon: Gauge },
+        { href: "/admin/vendedores", label: "Cuentas e invitaciones", icon: Users },
+        { href: "/dashboard", label: "Reportes", icon: ClipboardList },
+      ],
+    },
+    {
+      label: "Pasajes y ventas",
+      links: [
+        { href: "/clientes-ventas", label: "Pasajeros", icon: Users },
+        { href: "/clientes", label: "Clientes empresariales", icon: Users },
+        { href: "/contratos-servicios", label: "Contratos", icon: FileText },
+        { href: "/viajes", label: "Salidas y viajes", icon: Bus },
+        { href: "/facturas-ventas", label: "Facturación", icon: Receipt },
+      ],
+    },
+    {
+      label: "Flota",
+      links: [
+        { href: "/vehiculos", label: "Vehículos", icon: Truck },
+        { href: "/choferes", label: "Choferes", icon: Users },
+        { href: "/contratos-choferes", label: "Contratos de choferes", icon: FileText },
+        { href: "/mantenimientos", label: "Mantenimientos", icon: Wrench },
+      ],
+    },
+    {
+      label: "Catálogos de flota",
+      links: [
+        { href: "/catalogos/marcas", label: "Marcas", icon: Settings },
+        { href: "/catalogos/modelos", label: "Modelos", icon: Settings },
+        { href: "/catalogos/vehiculos", label: "Tipos de vehículo", icon: Settings },
+      ],
+    },
+    {
+      label: "Cobros",
+      links: [
+        { href: "/combos", label: "Formas de pago", icon: Settings },
+      ],
+    },
+  ],
+  vendedor: [
+    {
+      label: "Venta de pasajes",
+      links: [
+        { href: "/vendedor", label: "Inicio", icon: Gauge },
+        { href: "/viajes", label: "Salidas disponibles", icon: Bus },
+        { href: "/clientes-ventas", label: "Registrar pasajero", icon: Users },
+        { href: "/facturas-ventas/nueva", label: "Vender pasaje", icon: Receipt },
+        { href: "/facturas-ventas", label: "Ventas y recibos", icon: FileText },
+        { href: "/pagos-qr", label: "Generar QR de pago", icon: QrCode },
+      ],
+    },
+    {
+      label: "Catálogos de flota",
+      links: [
+        { href: "/catalogos/marcas", label: "Marcas", icon: Settings },
+        { href: "/catalogos/modelos", label: "Modelos", icon: Settings },
+        { href: "/catalogos/vehiculos", label: "Tipos de vehículo", icon: Settings },
+      ],
+    },
+  ],
+  cliente: [
+    {
+      label: "Mi cuenta",
+      links: [{ href: "/cliente", label: "Comprar y reservar", icon: Bus }],
+    },
+    {
+      label: "Catálogos de flota",
+      links: [
+        { href: "/catalogos/marcas", label: "Marcas", icon: Settings },
+        { href: "/catalogos/modelos", label: "Modelos", icon: Settings },
+        { href: "/catalogos/vehiculos", label: "Tipos de vehículo", icon: Settings },
+      ],
+    },
+    {
+      label: "Pagos",
+      links: [{ href: "/pagos-qr", label: "Generar QR de pago", icon: QrCode }],
+    },
+  ],
 };
 
-type SubMenuItemProps = {
-  href: string;
-  label: string;
-  icon: React.ComponentType<{ size?: number }>;
-  isActive?: boolean;
+const roleName: Record<Role, string> = {
+  admin: "Administración",
+  vendedor: "Vendedor",
+  cliente: "Cliente",
 };
 
-// -------------------------
-// 🔹 Item principal
-// -------------------------
-const MenuItem = ({
-  icon: Icon,
-  label,
-  isActive,
-  onClick,
-  hasSubmenu,
-  isOpen,
-}: MenuItemProps) => (
-  <div
-    onClick={onClick}
-    className={`flex items-center justify-between px-4 py-2.5 cursor-pointer transition-all ${
-      isActive ? "bg-teal-700 text-white" : "text-teal-100 hover:bg-teal-700/50"
-    }`}
-  >
-    <div className="flex items-center gap-3">
-      <Icon size={18} />
-      <span className="text-sm font-medium">{label}</span>
-    </div>
-    {hasSubmenu && (isOpen ? <ChevronDown size={16} /> : <ChevronRight size={16} />)}
-  </div>
-);
-
-// -------------------------
-// 🔹 Subitem
-// -------------------------
-const SubMenuItem = ({ href, label, icon: Icon, isActive }: SubMenuItemProps) => (
-  <Link
-    href={href}
-    className={`flex items-center gap-3 pl-12 pr-4 py-2 text-sm transition-all ${
-      isActive
-        ? "text-white bg-teal-700/30"
-        : "text-teal-200 hover:text-white hover:bg-teal-700/30"
-    }`}
-  >
-    <Icon size={16} />
-    {label}
-  </Link>
-);
-
-// -------------------------
-// 🔹 Sidebar principal
-// -------------------------
-export default function Sidebar() {
+export default function Sidebar({ role }: { role: Role }) {
   const pathname = usePathname();
-  const [openMenus, setOpenMenus] = useState({
-    compras: true,
-    ventas: true,
-    flota: true,
-  });
-
-  const toggleMenu = (menu: keyof typeof openMenus) => {
-    setOpenMenus((prev) => ({ ...prev, [menu]: !prev[menu] }));
-  };
+  const { signOut } = useAuthActions();
 
   return (
-    <div className="w-64 bg-gradient-to-b from-teal-600 to-teal-700 flex flex-col text-white overflow-y-auto min-h-screen">
-      {/* Header */}
-      <div className="flex items-center justify-between p-4 border-b border-teal-500/30">
-        <div className="flex items-center gap-2">
-          <div className="w-8 h-8 bg-white rounded-lg flex items-center justify-center">
-            <Globe className="text-teal-600" size={20} />
-          </div>
-          <span className="text-xl font-semibold">Transporte Emanuel</span>
-        </div>
-        <Menu size={20} className="cursor-pointer" />
-      </div>
+    <aside className="flex min-h-screen w-64 flex-col overflow-y-auto border-r-4 border-[#c62828] bg-gradient-to-b from-[#292524] to-[#1c1917] text-white">
+      <Link href={`/${role === "admin" ? "admin" : role === "vendedor" ? "vendedor" : "cliente"}`} className="border-b border-white/10 p-4">
+        <span className="block text-lg font-bold">TESLA</span>
+        <span className="block text-[10px] tracking-[0.18em] text-stone-300">
+          POTOSÍ · {roleName[role].toUpperCase()}
+        </span>
+      </Link>
 
-      {/* Menús */}
-      <div className="flex-1 py-4">
+      <nav className="flex-1 space-y-6 py-5">
+        {menuByRole[role].map((group) => (
+          <section key={group.label}>
+            <h2 className="px-4 pb-2 text-xs font-semibold uppercase tracking-wider text-red-300">
+              {group.label}
+            </h2>
+            <div className="space-y-1">
+              {group.links.map(({ href, label, icon: IconComponent }) => {
+                const active =
+                  pathname === href ||
+                  (href !== "/admin" &&
+                    href !== "/vendedor" &&
+                    href !== "/cliente" &&
+                    pathname.startsWith(`${href}/`));
+                return (
+                  <Link
+                    key={href}
+                    href={href}
+                    prefetch={false}
+                    aria-current={active ? "page" : undefined}
+                    className={`flex items-center gap-3 px-4 py-2.5 text-sm transition ${
+                      active
+                        ? "bg-red-700 text-white"
+                        : "text-stone-200 hover:bg-red-800/60"
+                    }`}
+                  >
+                    <IconComponent size={18} />
+                    {label}
+                  </Link>
+                );
+              })}
+            </div>
+          </section>
+        ))}
+      </nav>
 
-        {/* =================== COMPRAS =================== */}
-        <div className="px-4 mb-2">
-          <span className="text-xs font-semibold text-teal-300 uppercase tracking-wider">
-            Compras & Stock
-          </span>
-        </div>
-        <MenuItem
-          icon={Box}
-          label="Compras / Stock"
-          hasSubmenu
-          isOpen={openMenus.compras}
-          onClick={() => toggleMenu("compras")}
-        />
-        {openMenus.compras && (
-          <>
-            <SubMenuItem
-              href="/dashboard"
-              label="Dashboard"
-              icon={LayoutDashboard}
-              isActive={pathname === "/dashboard"}
-            />
-            <SubMenuItem
-              href="/"
-              label="Inicio"
-              icon={Home}
-              isActive={pathname === "/"}
-            />
-            <SubMenuItem
-              href="/repuestos"
-              label="Repuestos"
-              icon={Wrench}
-              isActive={pathname.startsWith("/repuestos")}
-            />
-            <SubMenuItem
-              href="/movimientos"
-              label="Movimientos"
-              icon={Clock}
-              isActive={pathname.startsWith("/movimientos")}
-            />
-            <SubMenuItem
-              href="/depositos"
-              label="Depósitos"
-              icon={Box}
-              isActive={pathname.startsWith("/depositos")}
-            />
-            <SubMenuItem
-              href="/proveedores"
-              label="Proveedores"
-              icon={Users2Icon}
-              isActive={pathname.startsWith("/proveedores")}
-            />
-            <SubMenuItem
-              href="/ordenes-compra"
-              label="Órdenes de Compra"
-              icon={FileText}
-              isActive={pathname.startsWith("/ordenes-compra")}
-            />
-            <SubMenuItem
-  href="/facturas"
-  label="Facturas Proveedor"
-  icon={Receipt}
-  isActive={pathname === "/facturas" || pathname.startsWith("/facturas/")}
-/>
-
-            <SubMenuItem
-              href="/pagos"
-              label="Historial de Pagos"
-              icon={Receipt}
-              isActive={pathname.startsWith("/pagos")}
-            />
-          </>
-        )}
-
-        {/* =================== VENTAS =================== */}
-        <div className="px-4 mt-6 mb-2">
-          <span className="text-xs font-semibold text-teal-300 uppercase tracking-wider">
-            Ventas
-          </span>
-        </div>
-        <MenuItem
-          icon={DollarSign}
-          label="Ventas"
-          hasSubmenu
-          isOpen={openMenus.ventas}
-          onClick={() => toggleMenu("ventas")}
-        />
-        {openMenus.ventas && (
-          <>
-            <SubMenuItem
-              href="/clientes-ventas"
-              label="Clientes"
-              icon={User2Icon}
-              isActive={pathname.startsWith("/clientes")}
-            />
-            <SubMenuItem
-              href="/contratos-servicios"
-              label="Contratos"
-              icon={Briefcase}
-              isActive={pathname.startsWith("/contratos-servicios")}
-            />
-            <SubMenuItem
-              href="/viajes"
-              label="Viajes"
-              icon={Truck}
-              isActive={pathname.startsWith("/viajes")}
-            />
-            <SubMenuItem
-  href="/facturas-ventas"
-  label="Facturación"
-  icon={ReceiptCent}
-  isActive={pathname === "/facturas-ventas" || pathname.startsWith("/facturas-ventas/")}
-/>
-
-          </>
-        )}
-
-        {/* =================== GESTIÓN DE FLOTA =================== */}
-        <div className="px-4 mt-6 mb-2">
-          <span className="text-xs font-semibold text-teal-300 uppercase tracking-wider">
-            Gestión de Flota
-          </span>
-        </div>
-        <MenuItem
-          icon={Truck}
-          label="Flota"
-          hasSubmenu
-          isOpen={openMenus.flota}
-          onClick={() => toggleMenu("flota")}
-        />
-        {openMenus.flota && (
-          <>
-            <SubMenuItem
-              href="/vehiculos"
-              label="Vehículos"
-              icon={Car}
-              isActive={pathname.startsWith("/vehiculos")}
-            />
-            <SubMenuItem
-              href="/choferes"
-              label="Choferes"
-              icon={UserCog}
-              isActive={pathname.startsWith("/choferes")}
-            />
-            <SubMenuItem
-              href="/mantenimientos"
-              label="Mantenimientos"
-              icon={WrenchIcon}
-              isActive={pathname.startsWith("/mantenimientos")}
-            />
-          </>
-        )}
-      </div>
-
-      {/* Footer usuario */}
-      
-    </div>
+      <button
+        type="button"
+        onClick={() => void signOut()}
+        className="flex items-center gap-3 border-t border-white/10 px-4 py-4 text-sm text-stone-200 hover:bg-red-800/60"
+      >
+        <LogOut size={18} />
+        Cerrar sesión
+      </button>
+    </aside>
   );
 }

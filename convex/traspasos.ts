@@ -1,4 +1,4 @@
-import { mutation, query } from "./_generated/server";
+import { adminMutation as mutation, adminQuery as query } from "./authz";
 import { v } from "convex/values";
 
 // Crear traspaso con detalles

@@ -1,6 +1,6 @@
 "use client";
 import { useState } from "react";
-import { useQuery, useMutation } from "convex/react";
+import { useQuery } from "convex/react";
 import { api } from "../../../convex/_generated/api";
 import { useDebounce } from "@/lib/useDebounce";
 
@@ -8,81 +8,57 @@ type Props = {
   label?: string;
   valueName: string;
   onPick: (nombre: string, id?: string) => void;
+  marcaNombre?: string;
   placeholder?: string;
-  autoCreate?: boolean;
-  marcaId?: string | null; // opcional, para filtrar/crear
 };
 
 export default function SelectVehiculo({
   label = "Vehículo",
   valueName,
   onPick,
-  placeholder = "Buscar/crear vehículo...",
-  autoCreate = true,
-  marcaId = null,
+  marcaNombre,
+  placeholder = "Buscar vehículo...",
 }: Props) {
   const [q, setQ] = useState(valueName ?? "");
   const debounced = useDebounce(q, 250);
 
   const data = useQuery(api.vehiculos.buscar, {
     q: debounced,
+    marcaNombre,
     limit: 20,
-    cursor: undefined,
-    marcaId: marcaId ? (marcaId as any) : undefined, // la API espera Id<"marcas">
   });
   const resultados = data?.items ?? [];
 
-  const crear = useMutation(api.vehiculos.crear);
-
-  const canCreate =
-    autoCreate &&
-    !!marcaId &&
-    q.trim().length > 1 &&
-    !resultados.some((r: any) => r.nombre.toLowerCase() === q.trim().toLowerCase());
-
   return (
     <div className="flex flex-col flex-1 min-w-[220px]">
-      <label className="text-sm mb-1 text-neutral-300">{label}</label>
+      <label className="mb-1 text-sm text-stone-600">{label}</label>
       <div className="relative">
         <input
           value={q}
           onChange={(e) => setQ(e.target.value)}
           placeholder={placeholder}
-          className="border rounded px-3 py-2 text-sm w-full bg-zinc-800 text-white"
+          className="w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm text-stone-900 placeholder:text-stone-400"
         />
 
-        {(q && (resultados.length > 0 || canCreate)) && (
-          <div className="absolute z-20 mt-1 w-full max-h-64 overflow-auto rounded border border-neutral-700 bg-neutral-900 shadow">
-            {resultados.map((it: any) => (
+        {q && (resultados.length > 0 || data) && (
+          <div className="absolute z-20 mt-1 max-h-64 w-full overflow-auto rounded-lg border border-stone-200 bg-white shadow-lg">
+            {resultados.map((it) => (
               <button
-                key={it._id as string}
+                key={it._id}
                 type="button"
                 onClick={() => {
-                  onPick(it.nombre, it._id as string);
+                  onPick(it.nombre, String(it._id));
                   setQ(it.nombre);
                 }}
-                className="w-full text-left px-3 py-2 hover:bg-neutral-800"
+                className="w-full px-3 py-2 text-left text-stone-800 hover:bg-stone-100"
               >
                 {it.nombre}
               </button>
             ))}
 
-            {canCreate && (
-              <button
-                type="button"
-                onClick={async () => {
-                  const id = await crear({ nombre: q.trim(), marcaId: marcaId as any });
-                  onPick(q.trim(), id as unknown as string);
-                }}
-                className="w-full text-left px-3 py-2 hover:bg-neutral-800 text-indigo-300"
-              >
-                + Crear “{q.trim()}”
-              </button>
-            )}
-
-            {!marcaId && (
-              <div className="px-3 py-2 text-xs text-neutral-400">
-                (Seleccioná una marca para crear un vehículo)
+            {resultados.length === 0 && (
+              <div className="px-3 py-2 text-xs text-stone-500">
+                No hay coincidencias. Registra el bus desde el módulo de vehículos.
               </div>
             )}
           </div>

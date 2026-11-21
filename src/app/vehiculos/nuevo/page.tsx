@@ -7,12 +7,17 @@ import { api } from "../../../../convex/_generated/api";
 import { ArrowLeft, Save, CheckCircle, Plus } from "lucide-react";
 import Link from "next/link";
 import type { Id } from "../../../../convex/_generated/dataModel";
+import { uploadImage } from "@/lib/upload-image";
+
+type EstadoVehiculo = "OPERATIVO" | "MANTENIMIENTO" | "FUERA_SERVICIO";
 
 export default function NuevoVehiculoPage() {
   const router = useRouter();
 
   // Mutations
   const crearVehiculo = useMutation(api.vehiculos.crear);
+  const generarUrlImagen = useMutation(api.vehiculos.generarUrlImagen);
+  const eliminarImagenTemporal = useMutation(api.vehiculos.eliminarImagenTemporal);
   const crearMarca = useMutation(api.marcas_vehiculos.crear);
   const crearTipo = useMutation(api.tipos_vehiculo.crear);
 
@@ -26,7 +31,12 @@ export default function NuevoVehiculoPage() {
   const [tipoVehiculoId, setTipoVehiculoId] = useState("");
   const [patente, setPatente] = useState("");
   const [capacidad, setCapacidad] = useState<number | "">("");
-  const [estado, setEstado] = useState("OPERATIVO");
+  const [anio, setAnio] = useState<number | "">("");
+  const [descripcion, setDescripcion] = useState("");
+  const [caracteristicas, setCaracteristicas] = useState("");
+  const [fotoExterior, setFotoExterior] = useState<File | null>(null);
+  const [fotoInterior, setFotoInterior] = useState<File | null>(null);
+  const [estado, setEstado] = useState<EstadoVehiculo>("OPERATIVO");
 
   const [error, setError] = useState("");
   const [success, setSuccess] = useState(false);
@@ -45,6 +55,7 @@ export default function NuevoVehiculoPage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
+    const imagenesSubidas: Id<"_storage">[] = [];
 
     if (!nombre.trim() || !marcaVehiculoId || !tipoVehiculoId) {
       setError("El nombre, la marca y el tipo de vehículo son obligatorios.");
@@ -52,20 +63,52 @@ export default function NuevoVehiculoPage() {
     }
 
     try {
+      const fotoExteriorStorageId = fotoExterior
+        ? await uploadImage(fotoExterior, () => generarUrlImagen({}))
+        : undefined;
+      if (fotoExteriorStorageId) imagenesSubidas.push(fotoExteriorStorageId);
+      const fotoInteriorStorageId = fotoInterior
+        ? await uploadImage(fotoInterior, () => generarUrlImagen({}))
+        : undefined;
+      if (fotoInteriorStorageId) imagenesSubidas.push(fotoInteriorStorageId);
       await crearVehiculo({
         nombre,
         marcaVehiculoId: marcaVehiculoId as Id<"marcas_vehiculos">,
         tipoVehiculoId: tipoVehiculoId as Id<"tipos_vehiculo">,
         patente: patente || undefined,
         capacidad: capacidad ? Number(capacidad) : undefined,
-        estado: estado as any,
+        anio: anio ? Number(anio) : undefined,
+        descripcion: descripcion.trim() || undefined,
+        caracteristicas: caracteristicas
+          .split("\n")
+          .map((item) => item.trim())
+          .filter(Boolean),
+        fotoExteriorStorageId,
+        fotoInteriorStorageId,
+        estado,
       });
+      imagenesSubidas.length = 0;
 
       setSuccess(true);
       setTimeout(() => router.push("/vehiculos"), 1500);
     } catch (err) {
       console.error(err);
-      setError("Error al crear el vehículo.");
+      let falloLimpieza = false;
+      for (const storageId of imagenesSubidas) {
+        try {
+          await eliminarImagenTemporal({ storageId });
+        } catch (cleanupError) {
+          console.error(cleanupError);
+          falloLimpieza = true;
+        }
+      }
+      const mensaje =
+        err instanceof Error ? err.message : "Error al crear el vehículo.";
+      setError(
+        falloLimpieza
+          ? `${mensaje} No se pudo limpiar una imagen temporal; contacta a administración.`
+          : mensaje,
+      );
     }
   };
 
@@ -109,17 +152,17 @@ export default function NuevoVehiculoPage() {
      🎨 UI PRINCIPAL
   ============================================================ */
   return (
-    <div className="min-h-screen flex flex-col items-center justify-center bg-[#0d1b1e] text-[#e8f9f9] p-6">
+    <div className="min-h-screen flex flex-col items-center justify-center bg-[#faf9f7] text-[#292524] p-6">
       {/* HEADER */}
       <div className="w-full max-w-2xl mb-8 flex items-center justify-between">
         <Link
           href="/vehiculos"
-          className="flex items-center gap-2 text-[#36b6b0] hover:text-[#2ca6a4] transition"
+          className="flex items-center gap-2 text-[#c62828] hover:text-[#b91c1c] transition"
         >
           <ArrowLeft size={20} />
           Volver
         </Link>
-        <h1 className="text-3xl font-bold text-center flex-1 text-[#e8f9f9] drop-shadow-md">
+        <h1 className="text-3xl font-bold text-center flex-1 text-[#292524] drop-shadow-md">
           Nuevo Vehículo
         </h1>
       </div>
@@ -127,7 +170,7 @@ export default function NuevoVehiculoPage() {
       {/* FORMULARIO */}
       <form
         onSubmit={handleSubmit}
-        className="w-full max-w-2xl bg-gradient-to-br from-[#102528] to-[#123136] border border-[#1e3c42]/70 rounded-2xl shadow-2xl p-8 space-y-6 transition-all duration-300 hover:border-[#2ca6a4]/50"
+        className="w-full max-w-2xl bg-gradient-to-br from-[#102528] to-[#123136] border border-[#e7e5e4]/70 rounded-2xl shadow-2xl p-8 space-y-6 transition-all duration-300 hover:border-[#b91c1c]/50"
       >
         {error && (
           <div className="p-3 rounded-lg bg-red-900/30 text-red-400 border border-red-800">
@@ -155,7 +198,7 @@ export default function NuevoVehiculoPage() {
               required
             >
               <option value="">Seleccionar marca...</option>
-              {marcas.map((m: any) => (
+              {marcas.map((m) => (
                 <option key={m._id} value={m._id}>
                   {m.nombre}
                 </option>
@@ -180,7 +223,7 @@ export default function NuevoVehiculoPage() {
               required
             >
               <option value="">Seleccionar tipo...</option>
-              {tipos.map((t: any) => (
+              {tipos.map((t) => (
                 <option key={t._id} value={t._id}>
                   {t.nombre}
                 </option>
@@ -196,19 +239,28 @@ export default function NuevoVehiculoPage() {
           </div>
         </Field>
 
-        <Field label="Patente">
+        <Field label="Placa">
           <input
             type="text"
             value={patente}
-            onChange={(e) => setPatente(e.target.value.toUpperCase())}
-            placeholder="ABC123"
+            onChange={(e) =>
+              setPatente(e.target.value.trim().replace(/\s+/g, "").toUpperCase())
+            }
+            placeholder="BO-001 o DEMO-BO-005"
+            pattern="[A-Za-z0-9]+(-[A-Za-z0-9]+)*"
+            title="Usa letras, números y guiones; por ejemplo BO-001 o DEMO-BO-005."
             className="input-dark"
           />
+          <span className="text-xs text-stone-400">
+            Código de flota o placa, por ejemplo BO-001 o DEMO-BO-005.
+          </span>
         </Field>
 
-        <Field label="Capacidad (personas)">
+        <Field label="Asientos del bus">
           <input
             type="number"
+            min="1"
+            step="1"
             value={capacidad}
             onChange={(e) =>
               setCapacidad(e.target.value ? Number(e.target.value) : "")
@@ -218,10 +270,63 @@ export default function NuevoVehiculoPage() {
           />
         </Field>
 
+        <Field label="Año de fabricación">
+          <input
+            type="number"
+            min="1900"
+            max={new Date().getFullYear() + 1}
+            step="1"
+            value={anio}
+            onChange={(e) => setAnio(e.target.value ? Number(e.target.value) : "")}
+            placeholder="Ej: 2022"
+            className="input-dark"
+          />
+        </Field>
+
+        <Field label="Descripción">
+          <textarea
+            value={descripcion}
+            onChange={(e) => setDescripcion(e.target.value)}
+            maxLength={2000}
+            rows={3}
+            placeholder="Detalles generales del bus"
+            className="input-dark"
+          />
+        </Field>
+
+        <Field label="Características (una por línea)">
+          <textarea
+            value={caracteristicas}
+            onChange={(e) => setCaracteristicas(e.target.value)}
+            rows={4}
+            placeholder={"Aire acondicionado\nAsientos reclinables\nBaño"}
+            className="input-dark"
+          />
+          <span className="text-xs text-stone-400">Hasta 20 características.</span>
+        </Field>
+
+        <Field label="Foto exterior">
+          <input
+            type="file"
+            accept="image/jpeg,image/png,image/webp"
+            onChange={(e) => setFotoExterior(e.target.files?.[0] ?? null)}
+            className="input-dark"
+          />
+        </Field>
+
+        <Field label="Foto interior">
+          <input
+            type="file"
+            accept="image/jpeg,image/png,image/webp"
+            onChange={(e) => setFotoInterior(e.target.files?.[0] ?? null)}
+            className="input-dark"
+          />
+        </Field>
+
         <Field label="Estado">
           <select
             value={estado}
-            onChange={(e) => setEstado(e.target.value)}
+            onChange={(e) => setEstado(e.target.value as EstadoVehiculo)}
             className="input-dark"
           >
             <option value="OPERATIVO">Operativo</option>
@@ -271,10 +376,10 @@ export default function NuevoVehiculoPage() {
 
       {success && (
         <div className="fixed inset-0 flex items-center justify-center bg-black/60 backdrop-blur-sm animate-fadeIn z-50">
-          <div className="bg-[#1b3a3f] border border-[#2f6368] rounded-2xl p-8 flex flex-col items-center shadow-2xl animate-scaleIn">
-            <CheckCircle className="text-[#36b6b0] mb-3" size={60} />
+          <div className="bg-[#faf9f7] border border-[#d6d3d1] rounded-2xl p-8 flex flex-col items-center shadow-2xl animate-scaleIn">
+            <CheckCircle className="text-[#c62828] mb-3" size={60} />
             <h3 className="text-2xl font-bold mb-1">Vehículo creado con éxito</h3>
-            <p className="text-[#a8d8d3]">Redirigiendo al listado...</p>
+            <p className="text-[#78716c]">Redirigiendo al listado...</p>
           </div>
         </div>
       )}
@@ -283,34 +388,34 @@ export default function NuevoVehiculoPage() {
         .input-dark {
           width: 100%;
           border-radius: 0.6rem;
-          background-color: #1b3a3f;
-          border: 1px solid #2f6368;
+          background-color: #faf9f7;
+          border: 1px solid #d6d3d1;
           padding: 0.55rem 0.75rem;
-          color: #e8f9f9;
+          color: #292524;
           outline: none;
           transition: all 0.2s ease-in-out;
         }
         .input-dark:focus {
-          border-color: #36b6b0;
-          box-shadow: 0 0 6px #36b6b055;
+          border-color: #c62828;
+          box-shadow: 0 0 6px #c6282855;
         }
         .btn-teal {
           display: flex;
           align-items: center;
           justify-content: center;
           gap: 0.4rem;
-          background-color: #2ca6a4;
+          background-color: #b91c1c;
           color: white;
           padding: 0.55rem 0.9rem;
           border-radius: 0.6rem;
           transition: all 0.2s ease-in-out;
         }
         .btn-teal:hover {
-          background-color: #249390;
+          background-color: #991b1b;
         }
         .btn-outline {
-          background-color: #2f6368;
-          color: #e8f9f9;
+          background-color: #d6d3d1;
+          color: #292524;
           padding: 0.55rem 0.9rem;
           border-radius: 0.6rem;
           font-weight: 600;
@@ -338,7 +443,7 @@ export default function NuevoVehiculoPage() {
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div className="flex flex-col gap-2">
-      <label className="text-sm font-medium text-[#9ed1cd] tracking-wide">
+      <label className="text-sm font-medium tracking-wide text-stone-100">
         {label}
       </label>
       {children}
@@ -364,8 +469,8 @@ function Modal({
 }) {
   return (
     <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50">
-      <div className="bg-gradient-to-br from-[#0f2225] to-[#11292e] border border-[#1e3c42]/70 rounded-2xl p-6 w-[400px] shadow-2xl space-y-4">
-        <h2 className="text-xl font-semibold text-[#e8f9f9]">{title}</h2>
+      <div className="bg-gradient-to-br from-[#0f2225] to-[#ffffff] border border-[#e7e5e4]/70 rounded-2xl p-6 w-[400px] shadow-2xl space-y-4">
+        <h2 className="text-xl font-semibold text-[#292524]">{title}</h2>
         <input
           type="text"
           value={value}

@@ -1,5 +1,5 @@
 import { v } from "convex/values";
-import { query, mutation } from "./_generated/server";
+import { adminQuery as query, adminMutation as mutation } from "./authz";
 import { now } from "./_lib";
 
 // 🔹 Listar choferes
@@ -39,17 +39,23 @@ export const crear = mutation({
     estado: v.union(v.literal("ACTIVO"), v.literal("INACTIVO")),
   },
   handler: async (ctx, args) => {
-    // Verificar duplicado por DNI
+    const dni = args.dni.trim();
+    if (!/^\d{7,8}$/.test(dni)) {
+      throw new Error("La CI debe contener solo 7 u 8 dígitos.");
+    }
+
+    // Verificar duplicado por cédula de identidad
     const existe = await ctx.db
       .query("choferes")
-      .filter((q) => q.eq(q.field("dni"), args.dni))
+      .filter((q) => q.eq(q.field("dni"), dni))
       .unique();
 
-    if (existe) throw new Error("Ya existe un chofer con ese DNI.");
+    if (existe) throw new Error("Ya existe un conductor con esa cédula de identidad.");
 
     // Inserción normalizada
     return await ctx.db.insert("choferes", {
       ...args,
+      dni,
       creadoEn: now(),
     });
   },
@@ -69,16 +75,20 @@ export const actualizar = mutation({
   handler: async (ctx, { id, ...data }) => {
     const existente = await ctx.db.get(id);
     if (!existente) throw new Error("Chofer no encontrado.");
+    const dni = data.dni.trim();
+    if (!/^\d{7,8}$/.test(dni)) {
+      throw new Error("La CI debe contener solo 7 u 8 dígitos.");
+    }
 
-    // Evita conflicto de DNI duplicado
+    // Evita conflicto de cédula duplicada
     const otro = await ctx.db
       .query("choferes")
-      .filter((q) => q.and(q.eq(q.field("dni"), data.dni), q.neq(q.field("_id"), id)))
+      .filter((q) => q.and(q.eq(q.field("dni"), dni), q.neq(q.field("_id"), id)))
       .unique();
 
-    if (otro) throw new Error("Otro chofer ya tiene ese DNI.");
+    if (otro) throw new Error("Otro conductor ya tiene esa cédula de identidad.");
 
-    await ctx.db.patch(id, { ...data });
+    await ctx.db.patch(id, { ...data, dni });
   },
 });
 

@@ -1,7 +1,6 @@
 // ARCHIVO: convex/clientes.ts
-import { mutation, query } from "./_generated/server";
+import { adminMutation as mutation, adminQuery as query } from "./authz";
 import { v } from "convex/values";
-import { mutationGeneric } from "convex/server";
 
 
 export const crear = mutation({
@@ -90,7 +89,7 @@ export const eliminar = mutation({
   },
 });
 
-export const eliminarCliente = mutationGeneric({
+export const eliminarCliente = mutation({
   args: { id: v.id("clientes") },
   handler: async (ctx: any, { id }: any) => {
     const cliente = await ctx.db.get(id);

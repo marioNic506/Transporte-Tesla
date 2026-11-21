@@ -21,11 +21,26 @@ import type { PieLabelRenderProps } from "recharts";
 import { Truck, TrendingUp, Wallet, DollarSign, AlertTriangle, BarChart3 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import Link from "next/link";
-import { generarReporteTransportePDF } from "./_utils/pdfReport";
 
 /* 🎨 Paletas */
-const COLORS = ["#00B8A9", "#007F73", "#00D1C1", "#004F47"];
-const GASTOS_COLORS = ["#14b8a6", "#f59e0b", "#3b82f6", "#ef4444"];
+const COLORS = [
+  "#0f766e",
+  "#2563eb",
+  "#d97706",
+  "#c62828",
+  "#7c3aed",
+  "#0891b2",
+  "#65a30d",
+  "#be123c",
+];
+const GASTOS_COLORS = [
+  "#dc2626",
+  "#d97706",
+  "#2563eb",
+  "#0f766e",
+  "#7c3aed",
+  "#64748b",
+];
 
 /* ===========================================
    🔹 DASHBOARD PAGE DINÁMICO
@@ -46,17 +61,21 @@ export default function DashboardPage() {
   // 🔹 Consultas reales desde Convex
   const vehiculos = useQuery(api.vehiculos.listar, {}) ?? [];
   const facturas = useQuery(api.facturas_ventas.listarConCliente, {}) ?? [];
+  const facturasReales = useMemo(
+    () => facturas.filter((factura: any) => factura.estado !== "PAGADA_SIMULADA"),
+    [facturas]
+  );
   const comprobantes = useQuery(api.comprobantes_prov.listar, {}) ?? [];
   const viajes = useQuery(api.viajes.listarConNombres, {}) ?? [];
   const choferes = useQuery(api.choferes.listar, {}) ?? [];
   const clientes = useQuery(api.clientes_ventas.listar, {}) ?? [];
   const proveedores = useQuery(api.proveedores.listar, {}) ?? [];
 
-  // 🔹 Estilos de tooltip unificados (fondo claro dentro del tema + texto blanco)
+  // Tooltips oscuros con contraste para las tarjetas del dashboard.
   const tooltipStyles = {
-    contentStyle: { backgroundColor: "#1b3a3f", border: "1px solid #2a6b70", color: "#ffffff" },
-    labelStyle: { color: "#ffffff" },
-    itemStyle: { color: "#ffffff" },
+    contentStyle: { backgroundColor: "#1e293b", border: "1px solid #475569", color: "#f8fafc" },
+    labelStyle: { color: "#e7e5e4" },
+    itemStyle: { color: "#f5f5f4" },
   } as const;
 
   // — Helpers de exportación (sin html2canvas): rasteriza SVG a PNG y dibuja heatmap en canvas
@@ -139,12 +158,12 @@ export default function DashboardPage() {
       {
         const cursor = new Date(rBalance.from);
         while (cursor < rBalance.to) {
-          const key = cursor.toLocaleDateString('es-AR');
-          const ingresos = facturas
-            .filter((f: any) => f?.creadoEn && inRange(f.creadoEn, rBalance.from, rBalance.to) && new Date(f.creadoEn).toLocaleDateString('es-AR') === key)
+          const key = cursor.toLocaleDateString('es-BO');
+          const ingresos = facturasReales
+            .filter((f: any) => f?.creadoEn && inRange(f.creadoEn, rBalance.from, rBalance.to) && new Date(f.creadoEn).toLocaleDateString('es-BO') === key)
             .reduce((a: number, b: any) => a + (b.total || 0), 0);
           const egresos = comprobantes
-            .filter((c: any) => c?.creadoEn && inRange(c.creadoEn, rBalance.from, rBalance.to) && c.estado === 'PAGADO' && new Date(c.creadoEn).toLocaleDateString('es-AR') === key)
+            .filter((c: any) => c?.creadoEn && inRange(c.creadoEn, rBalance.from, rBalance.to) && c.estado === 'PAGADO' && new Date(c.creadoEn).toLocaleDateString('es-BO') === key)
             .reduce((a: number, b: any) => a + (b.total || 0), 0);
           balance.push({ fecha: key, ingresos, egresos, neto: ingresos - egresos });
           cursor.setDate(cursor.getDate() + 1);
@@ -164,34 +183,32 @@ export default function DashboardPage() {
         .sort((a, b) => b.valor - a.valor);
 
       // Rutas (según periodoRutas)
-      const rutasAgg: Record<string, number[]> = {};
+      const rutasAgg: Record<string, number> = {};
       viajes
         .filter((v: any) => v?.creadoEn && inRange(v.creadoEn, rRutas.from, rRutas.to))
         .forEach((v: any) => {
           const ruta = `${v.origen} - ${v.destino}`;
-          if (!rutasAgg[ruta]) rutasAgg[ruta] = [];
-          rutasAgg[ruta].push(v.distanciaKm || 0);
+          rutasAgg[ruta] = (rutasAgg[ruta] || 0) + 1;
         });
       const rutas = Object.entries(rutasAgg)
-        .map(([ruta, arr]) => ({ ruta, kmPromedio: arr.length ? Math.round(arr.reduce((a, b) => a + b, 0) / arr.length) : 0 }))
-        .sort((a, b) => b.kmPromedio - a.kmPromedio);
+        .map(([ruta, cantidadViajes]) => ({ ruta, viajes: cantidadViajes }))
+        .sort((a, b) => b.viajes - a.viajes);
 
       // Ranking (según periodoRankingChoferes)
-      const rMap: Record<string, { nombre: string; viajes: number; km: number }> = {};
+      const rMap: Record<string, { nombre: string; viajes: number }> = {};
       viajes
         .filter((v: any) => v?.creadoEn && inRange(v.creadoEn, rRanking.from, rRanking.to))
         .forEach((v: any) => {
           const id = String(v.choferId ?? v.chofer_id ?? v.chofer?.id ?? 's/n');
           const nombre = v.choferNombre || v.chofer_nombre || v.chofer?.nombreCompleto || v.chofer?.nombre || `Chofer ${id.slice(-4)}`;
-          if (!rMap[id]) rMap[id] = { nombre, viajes: 0, km: 0 };
+          if (!rMap[id]) rMap[id] = { nombre, viajes: 0 };
           rMap[id].viajes += 1;
-          rMap[id].km += Number(v.distanciaKm || 0);
         });
-      const ranking = Object.values(rMap).sort((a, b) => (metricChofer === 'viajes' ? b.viajes - a.viajes : b.km - a.km));
+      const ranking = Object.values(rMap).sort((a, b) => b.viajes - a.viajes);
 
       // Ingresos por cliente (según periodoIngresosCliente)
       const icMap: Record<string, number> = {};
-      facturas
+      facturasReales
         .filter((f: any) => f?.creadoEn && inRange(f.creadoEn, rIngresos.from, rIngresos.to))
         .forEach((f: any) => {
           const nombre = f.clienteNombre || f.cliente?.nombreCompleto || f.cliente?.razonSocial || f.cliente?.nombre || 'No identificado';
@@ -220,15 +237,15 @@ export default function DashboardPage() {
         heatmap = { matrix, max };
       }
 
+      const { generarReporteTransportePDF } = await import("./_utils/pdfReport");
       await generarReporteTransportePDF({
         balance,
         gastos,
         rutas,
         ranking,
-        rankingMetric: metricChofer,
         ingresosCliente,
         heatmap,
-        meta: { fecha: new Date().toLocaleDateString('es-AR') },
+        meta: { fecha: new Date().toLocaleDateString('es-BO') },
       });
     } finally {
       setExportando(false);
@@ -272,8 +289,8 @@ export default function DashboardPage() {
 
   // — Colecciones filtradas por período
   const facturasRango = useMemo(
-    () => facturas.filter((f: any) => f?.creadoEn && enRango(f.creadoEn)),
-    [facturas, rangoFrom, rangoTo]
+    () => facturasReales.filter((f: any) => f?.creadoEn && enRango(f.creadoEn)),
+    [facturasReales, rangoFrom, rangoTo]
   );
   const comprobantesRango = useMemo(
     () => comprobantes.filter((c: any) => c?.creadoEn && enRango(c.creadoEn)),
@@ -319,7 +336,7 @@ export default function DashboardPage() {
     // inicializar todos los días del rango
     const cursor = new Date(from);
     const out: { fecha: string; ingresos: number; egresos: number; neto: number }[] = [];
-    const keyOf = (d: Date) => d.toLocaleDateString("es-AR");
+    const keyOf = (d: Date) => d.toLocaleDateString("es-BO");
     const map: Record<string, number> = {};
 
     while (cursor < to) {
@@ -337,7 +354,7 @@ export default function DashboardPage() {
         out[idx][tipo] += total;
       }
     };
-    facturas
+    facturasReales
       .filter((f: any) => f?.creadoEn && new Date(f.creadoEn) >= from && new Date(f.creadoEn) < to)
       .forEach((f: any) => add(f.creadoEn, "ingresos", f.total || 0));
     comprobantes
@@ -347,7 +364,7 @@ export default function DashboardPage() {
 
     out.forEach((d) => (d.neto = d.ingresos - d.egresos));
     return out;
-  }, [facturas, comprobantes, periodoBalance]);
+  }, [facturasReales, comprobantes, periodoBalance]);
 
   // — Líneas visibles en el gráfico (ingresos, egresos, neto)
   const [lineasVisibles, setLineasVisibles] = useState<{
@@ -419,7 +436,7 @@ export default function DashboardPage() {
       return "No identificado";
     };
     const map: Record<string, number> = {};
-    facturas
+    facturasReales
       .filter((f: any) => f?.creadoEn && new Date(f.creadoEn) >= from && new Date(f.creadoEn) < to)
       .forEach((f: any) => {
       const nombre = pickNombre(f);
@@ -436,50 +453,45 @@ export default function DashboardPage() {
     const resto = pares.slice(TOP);
     const otrosTotal = resto.reduce((a, r) => a + r.valor, 0);
     return otrosTotal > 0 ? [...top, { nombre: "Otros", valor: otrosTotal }] : top;
-  }, [facturas, periodoIngresosCliente]);
+  }, [facturasReales, periodoIngresosCliente]);
 
   const ingresosPorClienteTotal = useMemo(
     () => ingresosPorCliente.reduce((a, i) => a + (i.valor || 0), 0),
     [ingresosPorCliente]
   );
 
-  // — Rendimiento de rutas (dinámico desde viajes)
+  // — Cantidad de salidas por ruta
   const rendimientoRutas = useMemo(() => {
     const { from, to } = rango(periodoRutas);
-    const agrupado: Record<string, number[]> = {};
+    const agrupado: Record<string, number> = {};
     viajes
       .filter((v: any) => v?.creadoEn && new Date(v.creadoEn) >= from && new Date(v.creadoEn) < to)
       .forEach((v: any) => {
-      const ruta = `${v.origen} - ${v.destino}`;
-      if (!agrupado[ruta]) agrupado[ruta] = [];
-      // tu modelo expone 'distanciaKm' (no 'km')
-      agrupado[ruta].push(v.distanciaKm || 0);
-    });
-    return Object.entries(agrupado).map(([ruta, kms]) => ({
-      ruta,
-      kmPromedio: kms.length ? Math.round(kms.reduce((a, b) => a + b, 0) / kms.length) : 0,
-    }));
+        const ruta = `${v.origen} - ${v.destino}`;
+        agrupado[ruta] = (agrupado[ruta] || 0) + 1;
+      });
+    return Object.entries(agrupado)
+      .map(([ruta, cantidadViajes]) => ({ ruta, viajes: cantidadViajes }))
+      .sort((a, b) => b.viajes - a.viajes);
   }, [viajes, periodoRutas]);
 
-  // — Ranking de choferes (por viajes y km)
-  const [metricChofer, setMetricChofer] = useState<"viajes" | "km">("viajes");
+  // — Ranking de choferes por cantidad de viajes
   const rankingChoferes = useMemo(() => {
     const { from, to } = rango(periodoRankingChoferes);
-    const map: Record<string, { nombre: string; viajes: number; km: number }> = {};
+    const map: Record<string, { nombre: string; viajes: number }> = {};
     viajes
       .filter((v: any) => v?.creadoEn && new Date(v.creadoEn) >= from && new Date(v.creadoEn) < to)
       .forEach((v: any) => {
       const id = String(v.choferId ?? v.chofer_id ?? v.chofer?.id ?? "s/n");
       const nombre =
         v.choferNombre || v.chofer_nombre || v.chofer?.nombreCompleto || v.chofer?.nombre || `Chofer ${id.slice(-4)}`;
-      if (!map[id]) map[id] = { nombre, viajes: 0, km: 0 };
+      if (!map[id]) map[id] = { nombre, viajes: 0 };
       map[id].viajes += 1;
-      map[id].km += Number(v.distanciaKm || 0);
     });
     return Object.values(map)
-      .sort((a, b) => (metricChofer === "viajes" ? b.viajes - a.viajes : b.km - a.km))
+      .sort((a, b) => b.viajes - a.viajes)
       .slice(0, 10);
-  }, [viajes, metricChofer, periodoRankingChoferes]);
+  }, [viajes, periodoRankingChoferes]);
 
   // — Selección de vehículo para heatmap
   const [vehiculoHeatmap, setVehiculoHeatmap] = useState<string>("");
@@ -552,7 +564,7 @@ export default function DashboardPage() {
         out.push({
           descripcion: `Vehículo "${v.nombre}" en estado: ${v.estado}`,
           prioridad: v.estado === "MANTENIMIENTO" ? "MEDIA" : "ALTA",
-          fecha: new Date(v.actualizadoEn || v.creadoEn || Date.now()).toLocaleDateString("es-AR"),
+          fecha: new Date(v.actualizadoEn || v.creadoEn || Date.now()).toLocaleDateString("es-BO"),
         })
       );
 
@@ -563,7 +575,7 @@ export default function DashboardPage() {
         out.push({
           descripcion: `Comprobante prov. ${c.letra}-${c.sucursal}-${c.numero} vencido`,
           prioridad: "ALTA",
-          fecha: new Date(c.fecha).toLocaleDateString("es-AR"),
+          fecha: new Date(c.fecha).toLocaleDateString("es-BO"),
         })
       );
 
@@ -574,24 +586,24 @@ export default function DashboardPage() {
      🧭 RENDERIZADO
      ======================================================== */
   return (
-    <main className="min-h-screen bg-[#0d1b1e] text-[#e6f6f7] p-8 space-y-8">
+    <main className="min-h-screen bg-[#faf9f7] text-[#292524] p-8 space-y-8">
       {/* Header */}
       <div className="flex flex-col gap-3 md:flex-row md:items-baseline md:justify-between">
-        <h1 className="text-3xl font-bold text-[#00B8A9] tracking-tight">Dashboard Ejecutivo</h1>
+        <h1 className="text-3xl font-bold text-[#c62828] tracking-tight">Dashboard Ejecutivo</h1>
         <div className="flex items-baseline gap-4">
           <button
             onClick={exportarPdf}
             disabled={exportando}
-            className="rounded-full bg-[#00B8A9] text-[#0d1b1e] hover:bg-[#00d1c1] disabled:opacity-60 px-4 h-8 text-sm"
+            className="rounded-full bg-[#c62828] text-[#faf9f7] hover:bg-[#00d1c1] disabled:opacity-60 px-4 h-8 text-sm"
           >
             {exportando ? "Exportando…" : "Exportar PDF"}
           </button>
           <div className="flex items-baseline gap-2">
-            <span className="text-sm text-gray-400">Período</span>
+            <span className="text-sm text-stone-600">Período</span>
             <select
               value={periodo}
               onChange={(e) => setPeriodo(e.target.value as any)}
-              className="bg-[#0f1c20] border border-[#184347] rounded-full px-3 h-8 text-sm text-[#e6f6f7] shadow-inner hover:border-[#20666c] focus:outline-none focus:ring-2 focus:ring-[#00B8A9]"
+              className="bg-[#0f1c20] border border-[#184347] rounded-full px-3 h-8 text-sm text-stone-100 shadow-inner hover:border-[#20666c] focus:outline-none focus:ring-2 focus:ring-[#c62828]"
             >
               <option value="semana">Semana actual</option>
               <option value="mes">Mes actual</option>
@@ -599,8 +611,8 @@ export default function DashboardPage() {
             </select>
           </div>
           <span className="hidden md:block h-4 w-px bg-[#143337]" />
-          <p className="text-xs md:text-sm text-gray-400 whitespace-nowrap leading-none">
-            Última actualización: {new Date().toLocaleDateString("es-AR")}
+          <p className="text-xs md:text-sm text-stone-600 whitespace-nowrap leading-none">
+            Última actualización: {new Date().toLocaleDateString("es-BO")}
           </p>
         </div>
       </div>
@@ -611,11 +623,11 @@ export default function DashboardPage() {
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-6 gap-6">
         <KpiCard title="Vehículos" value={totalVehiculos} icon={<Truck />} />
         <KpiCard title="Viajes" value={totalViajes} icon={<TrendingUp />} />
-        <KpiCard title="Facturación total" value={`$${totalFacturado.toLocaleString("es-AR")}`} icon={<DollarSign />} />
-        <KpiCard title="Egresos pagados" value={`$${totalEgresos.toLocaleString("es-AR")}`} icon={<Wallet />} color="red" />
+        <KpiCard title="Facturación total" value={`Bs ${totalFacturado.toLocaleString("es-BO")}`} icon={<DollarSign />} />
+        <KpiCard title="Egresos pagados" value={`Bs ${totalEgresos.toLocaleString("es-BO")}`} icon={<Wallet />} color="red" />
         <KpiCard
           title="Ganancia neta"
-          value={`$${totalGanancia.toLocaleString("es-AR")}`}
+          value={`Bs ${totalGanancia.toLocaleString("es-BO")}`}
           icon={<BarChart3 />}
           color={totalGanancia >= 0 ? "green" : "red"}
         />
@@ -626,11 +638,11 @@ export default function DashboardPage() {
       <Card className="bg-[#111f24] border border-[#0f2c2e] rounded-2xl">
         <CardHeader>
           <div className="flex items-center justify-between gap-3">
-            <CardTitle className="text-[#00B8A9]">Balance financiero</CardTitle>
+            <CardTitle className="text-red-300">Balance financiero</CardTitle>
             <select
               value={periodoBalance}
               onChange={(e) => setPeriodoBalance(e.target.value as any)}
-              className="bg-[#0f1c20] border border-[#184347] rounded-full px-3 h-8 text-sm text-[#e6f6f7]"
+              className="bg-[#0f1c20] border border-[#184347] rounded-full px-3 h-8 text-sm text-stone-100"
             >
               <option value="semana">Semana actual</option>
               <option value="mes">Mes actual</option>
@@ -642,9 +654,9 @@ export default function DashboardPage() {
           {/* Filtros de series */}
           <div className="flex gap-2 mb-3">
             {([
-              { key: "ingresos", label: "Facturación total", color: "#00B8A9" },
-              { key: "egresos", label: "Egresos", color: "#ef4444" },
-              { key: "neto", label: "Ganancia neta", color: "#22c55e" },
+              { key: "ingresos", label: "Facturación total", color: "#14b8a6" },
+              { key: "egresos", label: "Egresos", color: "#f97316" },
+              { key: "neto", label: "Ganancia neta", color: "#60a5fa" },
             ] as const).map(({ key, label, color }) => (
               <button
                 key={key}
@@ -664,17 +676,17 @@ export default function DashboardPage() {
           </div>
           <ResponsiveContainer width="100%" height="100%">
             <LineChart data={balanceTemporal} id="chart-balance">
-              <CartesianGrid strokeDasharray="3 3" stroke="#1a2b2e" />
-              <XAxis dataKey="fecha" stroke="#a3a3a3" />
+              <CartesianGrid strokeDasharray="3 3" stroke="#334155" />
+              <XAxis dataKey="fecha" stroke="#cbd5e1" />
               <YAxis
-                stroke="#a3a3a3"
+                stroke="#cbd5e1"
                 domain={yDomainFixed as any}
                 ticks={yTicksFixed as any}
                 allowDecimals={false}
                 width={90}
                 tickMargin={8}
                 tickFormatter={(v: any) =>
-                  `$${Number(v).toLocaleString("es-AR", { maximumFractionDigits: 0 })}`
+                  `Bs ${Number(v).toLocaleString("es-BO", { maximumFractionDigits: 0 })}`
                 }
               />
               <Tooltip
@@ -682,21 +694,21 @@ export default function DashboardPage() {
                 labelStyle={tooltipStyles.labelStyle}
                 itemStyle={tooltipStyles.itemStyle}
                 formatter={(value: any) =>
-                  Number(value).toLocaleString("es-AR", {
+                  Number(value).toLocaleString("es-BO", {
                     style: "currency",
-                    currency: "ARS",
+                    currency: "BOB",
                     maximumFractionDigits: 0,
                   })
                 }
               />
               {lineasVisibles.ingresos && (
-                <Line type="monotone" dataKey="ingresos" stroke="#00B8A9" strokeWidth={2} dot={false} />
+                <Line type="monotone" dataKey="ingresos" stroke="#14b8a6" strokeWidth={2.5} dot={false} />
               )}
               {lineasVisibles.egresos && (
-                <Line type="monotone" dataKey="egresos" stroke="#ef4444" strokeWidth={2} dot={false} />
+                <Line type="monotone" dataKey="egresos" stroke="#f97316" strokeWidth={2.5} dot={false} />
               )}
               {lineasVisibles.neto && (
-                <Line type="monotone" dataKey="neto" stroke="#22c55e" strokeWidth={2} dot={false} />
+                <Line type="monotone" dataKey="neto" stroke="#60a5fa" strokeWidth={2.5} dot={false} />
               )}
             </LineChart>
           </ResponsiveContainer>
@@ -709,11 +721,11 @@ export default function DashboardPage() {
         <Card className="bg-[#111f24] border border-[#0f2c2e] rounded-2xl">
         <CardHeader>
           <div className="flex items-center justify-between gap-3">
-            <CardTitle className="text-[#00B8A9]">Distribución de gastos</CardTitle>
+            <CardTitle className="text-red-300">Distribución de gastos</CardTitle>
             <select
               value={periodoGastos}
               onChange={(e) => setPeriodoGastos(e.target.value as any)}
-              className="bg-[#0f1c20] border border-[#184347] rounded-full px-3 h-8 text-sm text-[#e6f6f7]"
+              className="bg-[#0f1c20] border border-[#184347] rounded-full px-3 h-8 text-sm text-stone-100"
             >
               <option value="semana">Semana actual</option>
               <option value="mes">Mes actual</option>
@@ -745,15 +757,15 @@ export default function DashboardPage() {
           </CardContent>
         </Card>
 
-        {/* Rendimiento de rutas */}
+        {/* Salidas por ruta */}
         <Card className="bg-[#111f24] border border-[#0f2c2e] rounded-2xl">
         <CardHeader>
           <div className="flex items-center justify-between gap-3">
-            <CardTitle className="text-[#00B8A9]">Rendimiento de rutas</CardTitle>
+            <CardTitle className="text-red-300">Salidas por ruta</CardTitle>
             <select
               value={periodoRutas}
               onChange={(e) => setPeriodoRutas(e.target.value as any)}
-              className="bg-[#0f1c20] border border-[#184347] rounded-full px-3 h-8 text-sm text-[#e6f6f7]"
+              className="bg-[#0f1c20] border border-[#184347] rounded-full px-3 h-8 text-sm text-stone-100"
             >
               <option value="semana">Semana actual</option>
               <option value="mes">Mes actual</option>
@@ -764,15 +776,15 @@ export default function DashboardPage() {
           <CardContent className="h-72">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={rendimientoRutas} id="chart-rutas">
-                <CartesianGrid strokeDasharray="3 3" stroke="#1a2b2e" />
-                <XAxis dataKey="ruta" stroke="#a3a3a3" />
-                <YAxis stroke="#a3a3a3" />
+                <CartesianGrid strokeDasharray="3 3" stroke="#334155" />
+                <XAxis dataKey="ruta" stroke="#cbd5e1" />
+                <YAxis stroke="#cbd5e1" />
                 <Tooltip
                   contentStyle={tooltipStyles.contentStyle}
                   labelStyle={tooltipStyles.labelStyle}
                   itemStyle={tooltipStyles.itemStyle}
                 />
-                <Bar dataKey="kmPromedio" fill="#00B8A9" radius={6} />
+                <Bar dataKey="viajes" name="Viajes" fill="#0f766e" radius={6} />
               </BarChart>
             </ResponsiveContainer>
           </CardContent>
@@ -783,11 +795,11 @@ export default function DashboardPage() {
       <Card className="bg-[#111f24] border border-[#0f2c2e] rounded-2xl">
         <CardHeader>
           <div className="flex items-center justify-between gap-3">
-            <CardTitle className="text-[#00B8A9]">Ranking de choferes</CardTitle>
+            <CardTitle className="text-red-300">Ranking de choferes</CardTitle>
             <select
               value={periodoRankingChoferes}
               onChange={(e) => setPeriodoRankingChoferes(e.target.value as any)}
-              className="bg-[#0f1c20] border border-[#184347] rounded-full px-3 h-8 text-sm text-[#e6f6f7]"
+              className="bg-[#0f1c20] border border-[#184347] rounded-full px-3 h-8 text-sm text-stone-100"
             >
               <option value="semana">Semana actual</option>
               <option value="mes">Mes actual</option>
@@ -796,34 +808,18 @@ export default function DashboardPage() {
           </div>
         </CardHeader>
         <CardContent className="h-96">
-          <div className="flex gap-2 mb-3">
-            {(["viajes", "km"] as const).map((m) => (
-              <button
-                key={m}
-                onClick={() => setMetricChofer(m)}
-                className={`px-3 py-1.5 text-sm rounded-lg border ${
-                  metricChofer === m ? "bg-[#0f2c2e]" : "bg-transparent opacity-70"
-                }`}
-                style={{ borderColor: m === "viajes" ? "#00B8A9" : "#3b82f6", color: "#e6f6f7" }}
-              >
-                {m === "viajes" ? "Por viajes" : "Por km"}
-              </button>
-            ))}
-          </div>
           <ResponsiveContainer width="100%" height="100%">
             <BarChart data={rankingChoferes} layout="vertical" margin={{ left: 80 }} id="chart-ranking">
-              <CartesianGrid strokeDasharray="3 3" stroke="#1a2b2e" />
-              <XAxis type="number" stroke="#a3a3a3" tickFormatter={(v) => (metricChofer === "km" ? `${v} km` : `${v}`)} />
-              <YAxis type="category" dataKey="nombre" stroke="#a3a3a3" width={120} />
+              <CartesianGrid strokeDasharray="3 3" stroke="#334155" />
+              <XAxis type="number" stroke="#cbd5e1" />
+              <YAxis type="category" dataKey="nombre" stroke="#cbd5e1" width={120} />
               <Tooltip
                 contentStyle={tooltipStyles.contentStyle}
                 labelStyle={tooltipStyles.labelStyle}
                 itemStyle={tooltipStyles.itemStyle}
-                formatter={(value: any) =>
-                  metricChofer === "km" ? `${Number(value).toLocaleString("es-AR")} km` : Number(value)
-                }
+                formatter={(value: any) => Number(value)}
               />
-              <Bar dataKey={metricChofer} fill={metricChofer === "km" ? "#3b82f6" : "#00B8A9"} radius={6} />
+              <Bar dataKey="viajes" name="Viajes" fill="#2563eb" radius={6} />
             </BarChart>
           </ResponsiveContainer>
         </CardContent>
@@ -833,22 +829,22 @@ export default function DashboardPage() {
       <Card className="bg-[#111f24] border border-[#0f2c2e] rounded-2xl">
         <CardHeader>
           <div className="flex items-center justify-between gap-3">
-            <CardTitle className="text-[#00B8A9]">Mapa de calor de vehículos</CardTitle>
+            <CardTitle className="text-red-300">Mapa de calor de vehículos</CardTitle>
             <div className="flex items-center gap-2">
               <select
                 value={periodoHeatmap}
                 onChange={(e) => setPeriodoHeatmap(e.target.value as any)}
-                className="bg-[#0f1c20] border border-[#184347] rounded-full px-3 h-8 text-sm text-[#e6f6f7]"
+                className="bg-[#0f1c20] border border-[#184347] rounded-full px-3 h-8 text-sm text-stone-100"
               >
                 <option value="semana">Semana actual</option>
                 <option value="mes">Mes actual</option>
                 <option value="trimestre">Últimos 3 meses</option>
               </select>
-              <span className="text-sm text-gray-400">Vehículo</span>
+              <span className="text-sm text-stone-300">Vehículo</span>
               <select
                 value={vehiculoHeatmap}
                 onChange={(e) => setVehiculoHeatmap(e.target.value)}
-                className="bg-[#0f1c20] border border-[#184347] rounded-full px-3 h-8 text-sm text-[#e6f6f7] shadow-inner hover:border-[#20666c] focus:outline-none focus:ring-2 focus:ring-[#00B8A9]"
+                className="bg-[#0f1c20] border border-[#184347] rounded-full px-3 h-8 text-sm text-stone-100 shadow-inner hover:border-[#20666c] focus:outline-none focus:ring-2 focus:ring-[#c62828]"
               >
                 <option value="">Seleccionar…</option>
                 {vehiculos.map((v: any) => (
@@ -863,23 +859,23 @@ export default function DashboardPage() {
         <CardContent>
           <div className="overflow-x-auto">
             <div className="min-w-[720px]">
-              <div className="mb-2 text-sm text-gray-300 min-h-5">
+              <div className="mb-2 text-sm text-stone-300 min-h-5">
                 {hmInfo ? (
                   <span>
                     {hmInfo.dia} {hmInfo.hora}:00 — {hmInfo.valor} {hmInfo.valor === 1 ? "viaje" : "viajes"}
                   </span>
                 ) : (
-                  <span className="text-gray-500">Pasa el mouse o haz click en una celda</span>
+                  <span className="text-stone-400">Pasa el mouse o haz click en una celda</span>
                 )}
               </div>
               <div className="grid grid-cols-[80px_repeat(24,1fr)] gap-1">
                 <div></div>
                 {Array.from({ length: 24 }).map((_, h) => (
-                  <div key={h} className="text-center text-xs text-gray-400">{h}</div>
+                  <div key={h} className="text-center text-xs text-stone-300">{h}</div>
                 ))}
                 {(["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"] as const).map((dLabel, dIdx) => (
                   <div key={`row-${dIdx}`} className="contents">
-                    <div className="text-right pr-2 text-xs text-gray-400 flex items-center justify-end">
+                    <div className="text-right pr-2 text-xs text-stone-300 flex items-center justify-end">
                       {dLabel}
                     </div>
                     {Array.from({ length: 24 }).map((_, h) => {
@@ -901,7 +897,7 @@ export default function DashboardPage() {
                   </div>
                 ))}
               </div>
-              <div className="mt-3 flex items-center gap-2 text-xs text-gray-400">
+              <div className="mt-3 flex items-center gap-2 text-xs text-stone-300">
                 <span>Menor</span>
                 <div className="h-3 w-16 rounded" style={{ background: "linear-gradient(to right, rgba(0,184,169,0.1), rgba(0,184,169,1))" }} />
                 <span>Mayor</span>
@@ -912,34 +908,34 @@ export default function DashboardPage() {
               {vehiculoHeatmap && (
                 <div className="mt-4 grid grid-cols-1 md:grid-cols-3 gap-4">
                   <div>
-                    <p className="text-sm text-gray-300 mb-2">Top días</p>
+                    <p className="text-sm text-stone-300 mb-2">Top días</p>
                     <table className="w-full text-sm">
                       <tbody>
                         {heatmapResumen.topDias.map((d, i) => (
                           <tr key={i} className="border-t border-[#1a2b2e]">
-                            <td className="py-1 text-gray-300">{d.dia}</td>
-                            <td className="py-1 text-right text-[#e6f6f7]">{d.valor}</td>
+                            <td className="py-1 text-stone-300">{d.dia}</td>
+                            <td className="py-1 text-right text-stone-100">{d.valor}</td>
                           </tr>
                         ))}
                       </tbody>
                     </table>
                   </div>
                   <div>
-                    <p className="text-sm text-gray-300 mb-2">Top horas</p>
+                    <p className="text-sm text-stone-300 mb-2">Top horas</p>
                     <table className="w-full text-sm">
                       <tbody>
                         {heatmapResumen.topHoras.map((h, i) => (
                           <tr key={i} className="border-t border-[#1a2b2e]">
-                            <td className="py-1 text-gray-300">{h.hora}:00</td>
-                            <td className="py-1 text-right text-[#e6f6f7]">{h.valor}</td>
+                            <td className="py-1 text-stone-300">{h.hora}:00</td>
+                            <td className="py-1 text-right text-stone-100">{h.valor}</td>
                           </tr>
                         ))}
                       </tbody>
                     </table>
                   </div>
                   <div>
-                    <p className="text-sm text-gray-300 mb-2">Totales</p>
-                    <div className="text-sm text-[#e6f6f7]">Viajes en período: {heatmapResumen.total}</div>
+                    <p className="text-sm text-stone-300 mb-2">Totales</p>
+                    <div className="text-sm text-stone-100">Viajes en período: {heatmapResumen.total}</div>
                   </div>
                 </div>
               )}
@@ -952,11 +948,11 @@ export default function DashboardPage() {
       <Card className="bg-[#111f24] border border-[#0f2c2e] rounded-2xl">
         <CardHeader>
           <div className="flex items-center justify-between gap-3">
-            <CardTitle className="text-[#00B8A9]">Distribución de ingresos por cliente</CardTitle>
+            <CardTitle className="text-red-300">Distribución de ingresos por cliente</CardTitle>
             <select
               value={periodoIngresosCliente}
               onChange={(e) => setPeriodoIngresosCliente(e.target.value as any)}
-              className="bg-[#0f1c20] border border-[#184347] rounded-full px-3 h-8 text-sm text-[#e6f6f7]"
+              className="bg-[#0f1c20] border border-[#184347] rounded-full px-3 h-8 text-sm text-stone-100"
             >
               <option value="semana">Semana actual</option>
               <option value="mes">Mes actual</option>
@@ -974,7 +970,9 @@ export default function DashboardPage() {
                     dataKey="valor"
                     nameKey="nombre"
                     outerRadius={110}
-                    label={({ name, percent }) => `${name}: ${(percent * 100).toFixed(1)}%`}
+                    label={({ name, percent }) =>
+                      `${String(name ?? "")}: ${(Number(percent ?? 0) * 100).toFixed(1)}%`
+                    }
                   >
                     {ingresosPorCliente.map((_, i) => (
                       <Cell key={i} fill={COLORS[i % COLORS.length]} />
@@ -985,7 +983,7 @@ export default function DashboardPage() {
                     labelStyle={tooltipStyles.labelStyle}
                     itemStyle={tooltipStyles.itemStyle}
                     formatter={(value: any, name: any) => [
-                      `$${Number(value).toLocaleString("es-AR", { maximumFractionDigits: 0 })}`,
+                      `Bs ${Number(value).toLocaleString("es-BO", { maximumFractionDigits: 0 })}`,
                       name,
                     ]}
                   />
@@ -996,7 +994,7 @@ export default function DashboardPage() {
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
                 <thead>
-                  <tr className="text-gray-300">
+                  <tr className="text-stone-300">
                     <th className="text-left pb-2">Cliente</th>
                     <th className="text-right pb-2">Monto</th>
                     <th className="text-right pb-2">%</th>
@@ -1015,20 +1013,20 @@ export default function DashboardPage() {
                               className="inline-block w-3 h-3 rounded-sm"
                               style={{ backgroundColor: COLORS[idx % COLORS.length] }}
                             />
-                            <span className="text-[#e6f6f7]">{item.nombre}</span>
+                            <span className="text-stone-100">{item.nombre}</span>
                           </div>
                         </td>
-                        <td className="py-2 text-right text-[#e6f6f7]">
-                          {`$${Number(item.valor).toLocaleString("es-AR", { maximumFractionDigits: 0 })}`}
+                        <td className="py-2 text-right text-stone-100">
+                          {`Bs ${Number(item.valor).toLocaleString("es-BO", { maximumFractionDigits: 0 })}`}
                         </td>
-                        <td className="py-2 text-right text-[#e6f6f7]">{pct.toFixed(1)}%</td>
+                        <td className="py-2 text-right text-stone-100">{pct.toFixed(1)}%</td>
                       </tr>
                     );
                   })}
                   <tr className="border-t border-[#1a2b2e]">
                     <td className="py-2 text-[#a7c7c9]">Total</td>
                     <td className="py-2 text-right text-[#a7c7c9]">
-                      {`$${Number(ingresosPorClienteTotal).toLocaleString("es-AR", { maximumFractionDigits: 0 })}`}
+                      {`Bs ${Number(ingresosPorClienteTotal).toLocaleString("es-BO", { maximumFractionDigits: 0 })}`}
                     </td>
                     <td className="py-2 text-right text-[#a7c7c9]">100%</td>
                   </tr>
@@ -1042,7 +1040,7 @@ export default function DashboardPage() {
       {/* Alertas */}
       <Card className="bg-[#111f24] border border-[#0f2c2e] rounded-2xl">
         <CardHeader>
-          <CardTitle className="flex items-center gap-2 text-[#00B8A9]">
+          <CardTitle className="flex items-center gap-2 text-red-300">
             <AlertTriangle className="text-yellow-400" /> Alertas operativas
           </CardTitle>
         </CardHeader>
@@ -1050,7 +1048,7 @@ export default function DashboardPage() {
           {alertasActivas.length > 0 ? (
             <table className="w-full text-sm">
               <thead>
-                <tr className="border-b border-[#1a2b2e] text-gray-400">
+                <tr className="border-b border-[#1a2b2e] text-stone-300">
                   <th className="text-left py-2">Descripción</th>
                   <th>Prioridad</th>
                   <th>Fecha</th>
@@ -1069,7 +1067,7 @@ export default function DashboardPage() {
               </tbody>
             </table>
           ) : (
-            <p className="text-gray-400">Sin alertas registradas.</p>
+            <p className="text-stone-300">Sin alertas registradas.</p>
           )}
         </CardContent>
       </Card>
@@ -1078,13 +1076,13 @@ export default function DashboardPage() {
       {/* Últimos viajes */}
 <Card className="bg-[#111f24] border border-[#0f2c2e] rounded-2xl shadow-lg">
   <CardHeader className="flex flex-row items-center justify-between pb-3">
-    <CardTitle className="text-[#00B8A9] flex items-center gap-2">
-      <Truck className="w-5 h-5 text-[#00B8A9]" />
+    <CardTitle className="text-red-300 flex items-center gap-2">
+      <Truck className="w-5 h-5 text-red-300" />
       Últimos viajes
     </CardTitle>
     <Link
       href="/viajes"
-      className="text-sm text-[#00B8A9] hover:underline hover:text-[#00d9c6] transition"
+      className="text-sm text-red-300 hover:underline hover:text-teal-300 transition"
     >
       Ver todos →
     </Link>
@@ -1094,7 +1092,7 @@ export default function DashboardPage() {
     {ultimosViajes.length > 0 ? (
       <table className="w-full text-sm border-collapse">
         <thead>
-          <tr className="border-b border-[#1a2b2e] text-gray-400 uppercase tracking-wider text-xs">
+          <tr className="border-b border-[#1a2b2e] text-stone-300 uppercase tracking-wider text-xs">
             <th className="text-left py-2 px-3">Cliente</th>
             <th className="text-left py-2 px-3">Origen</th>
             <th className="text-left py-2 px-3">Destino</th>
@@ -1110,23 +1108,23 @@ export default function DashboardPage() {
                 i % 2 === 0 ? "bg-[#0f1c20]" : "bg-[#101e22]"
               } hover:bg-gradient-to-r hover:from-[#0f2c2e] hover:to-[#113f3a] transition-colors`}
             >
-              <td className="py-2 px-3 font-medium text-[#e6f6f7]">
+              <td className="py-2 px-3 font-medium text-stone-100">
                 {v.clienteNombre}
               </td>
-              <td className="py-2 px-3 text-gray-300">{v.origen}</td>
-              <td className="py-2 px-3 text-gray-300">{v.destino}</td>
-              <td className="py-2 px-3 text-gray-400">
+              <td className="py-2 px-3 text-stone-300">{v.origen}</td>
+              <td className="py-2 px-3 text-stone-300">{v.destino}</td>
+              <td className="py-2 px-3 text-stone-300">
                 {v.vehiculoNombre || "—"}
               </td>
-              <td className="py-2 px-3 text-center text-gray-400">
-                {new Date(v.creadoEn).toLocaleDateString("es-AR")}
+              <td className="py-2 px-3 text-center text-stone-300">
+                {new Date(v.creadoEn).toLocaleDateString("es-BO")}
               </td>
             </tr>
           ))}
         </tbody>
       </table>
     ) : (
-      <p className="text-gray-400 text-sm italic">No hay viajes recientes registrados.</p>
+      <p className="text-stone-300 text-sm italic">No hay viajes recientes registrados.</p>
     )}
   </CardContent>
  </Card>
@@ -1144,7 +1142,7 @@ export default function DashboardPage() {
 function renderGastoLabel({ name, value }: PieLabelRenderProps & { name?: string }) {
   const v = Number(value ?? 0);
   const n = name ?? "";
-  return `${n}: ${v.toLocaleString("es-AR", { style: "currency", currency: "ARS", maximumFractionDigits: 0 })}`;
+  return `${n}: ${v.toLocaleString("es-BO", { style: "currency", currency: "BOB", maximumFractionDigits: 0 })}`;
 }
 
 /* 🔹 Componente KPI Dinámico */
@@ -1160,21 +1158,21 @@ function KpiCard({
   color?: "teal" | "red" | "green";
 }) {
   const styles = {
-    teal: { border: "#0f2c2e", text: "#00B8A9" },
-    red: { border: "#3a0f0f", text: "#ef4444" },
-    green: { border: "#0f3a2c", text: "#22c55e" },
+    teal: { border: "#164e63", text: "#67e8f9", background: "#0c4a6e" },
+    red: { border: "#7f1d1d", text: "#fca5a5", background: "#450a0a" },
+    green: { border: "#14532d", text: "#86efac", background: "#052e16" },
   }[color];
 
   return (
     <Card className="bg-[#111f24] border rounded-2xl transition hover:scale-[1.02]" style={{ borderColor: styles.border }}>
       <CardContent className="flex justify-between items-center p-6">
         <div>
-          <p className="text-sm text-gray-400">{title}</p>
+          <p className="text-sm text-stone-300">{title}</p>
           <h2 className="text-2xl font-bold mt-1 whitespace-nowrap" style={{ color: styles.text }}>
             {value}
           </h2>
         </div>
-        <div className="p-3 rounded-xl" style={{ color: styles.text, backgroundColor: "#0f2c2e" }}>
+        <div className="p-3 rounded-xl" style={{ color: styles.text, backgroundColor: styles.background }}>
           {icon}
         </div>
       </CardContent>

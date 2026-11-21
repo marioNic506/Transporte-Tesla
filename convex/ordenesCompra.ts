@@ -1,6 +1,6 @@
 // convex/ordenesCompra.ts
 import { v } from "convex/values";
-import { mutation, query } from "./_generated/server";
+import { adminMutation as mutation, adminQuery as query } from "./authz";
 
 /* =========================
  * Helpers
@@ -174,7 +174,7 @@ export const crear = mutation({
     fechaEsperada: v.optional(v.string()),
     depositoEntregaId: v.id("depositos"),
     direccionEntrega: v.optional(v.string()),
-    moneda: v.union(v.literal("ARS"), v.literal("USD")),
+    moneda: v.union(v.literal("BOB"), v.literal("ARS"), v.literal("USD")),
     tipoCambio: v.optional(v.number()),
     condicionesPago: v.optional(v.string()),
     incoterm: v.optional(v.string()),

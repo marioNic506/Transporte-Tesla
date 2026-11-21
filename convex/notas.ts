@@ -1,4 +1,4 @@
-import { mutation, query } from "./_generated/server";
+import { adminMutation as mutation, adminQuery as query } from "./authz";
 import { v } from "convex/values";
 
 // MUTATION para registrar una nota financiera

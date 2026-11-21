@@ -1,4 +1,4 @@
-import { query } from "./_generated/server";
+import { adminQuery as query } from "./authz";
 import { v } from "convex/values";
 
 /* ========================================================

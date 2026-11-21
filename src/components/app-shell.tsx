@@ -1,0 +1,137 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import { useConvexAuth, useQuery } from "convex/react";
+import { api } from "@convex/_generated/api";
+import { Menu, X } from "lucide-react";
+import Sidebar from "./sidebar";
+
+type Role = "admin" | "vendedor" | "cliente";
+
+function isAllowed(pathname: string, role: Role) {
+  if (
+    pathname === "/catalogos/marcas" ||
+    pathname === "/catalogos/modelos" ||
+    pathname === "/catalogos/vehiculos"
+  ) {
+    return true;
+  }
+  if (pathname === "/cliente" || pathname.startsWith("/cliente/")) {
+    return role === "cliente";
+  }
+  if (pathname === "/pagos-qr" || pathname.startsWith("/pagos-qr/")) {
+    return role === "cliente" || role === "vendedor";
+  }
+  if (role === "admin") return true;
+  if (role === "cliente") return pathname === "/cliente" || pathname.startsWith("/cliente/");
+
+  return (
+    pathname === "/vendedor" ||
+    /^\/viajes\/[^/]+\/manifiesto$/.test(pathname) ||
+    pathname === "/clientes-ventas" ||
+    pathname.startsWith("/clientes-ventas/") ||
+    pathname === "/facturas-ventas" ||
+    pathname.startsWith("/facturas-ventas/") ||
+    pathname === "/ventas" ||
+    pathname === "/viajes"
+  );
+}
+
+function LoadingScreen() {
+  return (
+    <div className="flex min-h-screen items-center justify-center text-sm text-stone-600">
+      Verificando acceso…
+    </div>
+  );
+}
+
+export default function AppShell({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname();
+  const router = useRouter();
+  const { isLoading, isAuthenticated } = useConvexAuth();
+  const user = useQuery(api.authz.currentUser, isAuthenticated ? {} : "skip");
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  useEffect(() => {
+    setMobileMenuOpen(false);
+  }, [pathname]);
+
+  useEffect(() => {
+    if (pathname === "/") {
+      router.replace("/login");
+      return;
+    }
+    if (
+      pathname === "/login" ||
+      pathname === "/admin/login" ||
+      isLoading ||
+      (isAuthenticated && user === undefined)
+    ) {
+      return;
+    }
+    if (!isAuthenticated || !user?.role || !isAllowed(pathname, user.role)) {
+      router.replace(pathname === "/admin" || pathname.startsWith("/admin/") ? "/admin/login" : "/login");
+    }
+  }, [isAuthenticated, isLoading, pathname, router, user]);
+
+  if (pathname === "/login" || pathname === "/admin/login") {
+    return <>{children}</>;
+  }
+  if (isLoading || (isAuthenticated && user === undefined)) return <LoadingScreen />;
+  if (!isAuthenticated || !user?.role || !isAllowed(pathname, user.role)) {
+    return <LoadingScreen />;
+  }
+  if (pathname === "/") return <LoadingScreen />;
+
+  return (
+    <div className="min-h-screen grid grid-cols-1 md:grid-cols-[16rem_1fr] print:block">
+      <div
+        className={`fixed inset-y-0 left-0 z-50 w-64 transition-transform duration-200 print:hidden md:static md:translate-x-0 ${
+          mobileMenuOpen ? "translate-x-0" : "-translate-x-full"
+        }`}
+      >
+        <Sidebar role={user.role} />
+      </div>
+      {mobileMenuOpen && (
+        <button
+          type="button"
+          aria-label="Cerrar menú"
+          className="fixed inset-0 z-40 bg-black/40 md:hidden"
+          onClick={() => setMobileMenuOpen(false)}
+        />
+      )}
+      <div className="flex min-h-screen flex-col bg-[#faf9f7]">
+        <header className="relative flex items-center justify-between border-b border-[#e7e5e4] bg-white px-6 py-4 shadow-sm print:hidden">
+          <div className="absolute inset-x-0 top-0 h-1 bg-[#c62828]" />
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              aria-label={mobileMenuOpen ? "Cerrar menú" : "Abrir menú"}
+              aria-expanded={mobileMenuOpen}
+              className="rounded-lg p-2 text-stone-700 hover:bg-stone-100 md:hidden"
+              onClick={() => setMobileMenuOpen((open) => !open)}
+            >
+              {mobileMenuOpen ? <X size={20} /> : <Menu size={20} />}
+            </button>
+            <div>
+              <h1 className="text-lg font-bold tracking-wide text-[#292524]">
+                TESLA <span className="font-medium text-[#c62828]">POTOSÍ</span>
+              </h1>
+              <p className="text-xs text-stone-500">Transporte terrestre · Bolivia</p>
+            </div>
+          </div>
+          <div className="text-right">
+            <p className="text-sm font-semibold text-stone-800">
+              {user.name || user.email}
+            </p>
+            <p className="text-xs capitalize text-stone-500">{user.role}</p>
+          </div>
+        </header>
+        <main className="flex-1 overflow-y-auto bg-[#faf9f7] p-6 print:overflow-visible print:bg-white print:p-0">
+          {children}
+        </main>
+      </div>
+    </div>
+  );
+}

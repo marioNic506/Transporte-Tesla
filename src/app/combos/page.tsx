@@ -17,11 +17,11 @@ export default function CombosPage() {
   >([{ medio: "EFECTIVO", porcentaje: 100 }]);
 
   return (
-    <div className="p-6 text-white bg-[#0b1618] min-h-screen space-y-6">
+    <div className="p-6 text-stone-800 bg-[#faf9f7] min-h-screen space-y-6">
       <h1 className="text-2xl font-bold">Combos de métodos de pago</h1>
 
       {/* Crear nuevo combo */}
-      <div className="bg-[#11292e] border border-[#1e3c42] p-4 rounded-xl space-y-4">
+      <div className="bg-[#ffffff] border border-[#e7e5e4] p-4 rounded-xl space-y-4">
         <input
           className="inp"
           placeholder="Nombre del combo"
@@ -64,7 +64,7 @@ export default function CombosPage() {
               onClick={() =>
                 setComponentes(componentes.filter((_, idx) => idx !== i))
               }
-              className="text-red-400 hover:text-red-300"
+              className="text-red-700 hover:text-red-900"
             >
               ✕
             </button>
@@ -75,7 +75,7 @@ export default function CombosPage() {
           onClick={() =>
             setComponentes([...componentes, { medio: "EFECTIVO", porcentaje: 0 }])
           }
-          className="px-3 py-1 rounded-lg bg-[#36b6b0] hover:bg-[#2ca6a4] text-white font-medium transition"
+          className="px-3 py-1 rounded-lg bg-[#c62828] hover:bg-[#b91c1c] text-white font-medium transition"
         >
           + Agregar método
         </button>
@@ -91,7 +91,7 @@ export default function CombosPage() {
               })),
             })
           }
-          className="px-3 py-2 rounded-lg bg-teal-600 hover:bg-teal-500"
+          className="px-3 py-2 rounded-lg bg-red-600 hover:bg-red-500"
         >
           Crear combo
         </button>
@@ -102,12 +102,12 @@ export default function CombosPage() {
         {combos.map((c) => (
           <div
             key={c._id}
-            className="flex justify-between bg-[#11292e] border border-[#1e3c42] p-3 rounded-lg"
+            className="flex justify-between bg-[#ffffff] border border-[#e7e5e4] p-3 rounded-lg"
           >
             <span>{c.nombre}</span>
             <button
               onClick={() => desactivar({ id: c._id })}
-              className="text-red-400 hover:text-red-300"
+              className="text-red-700 hover:text-red-900"
             >
               Desactivar
             </button>
@@ -117,9 +117,9 @@ export default function CombosPage() {
 
       <style jsx>{`
         .inp {
-          background: #1a3035;
-          border: 1px solid #1e3c42;
-          color: #e6f6f7;
+          background: #fef2f2;
+          border: 1px solid #e7e5e4;
+          color: #292524;
           border-radius: 0.5rem;
           padding: 0.5rem 0.75rem;
           width: 100%;

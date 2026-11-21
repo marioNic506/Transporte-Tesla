@@ -9,13 +9,13 @@ export function DownloadOcPdfButton({ oc, items }: Props) {
   const [downloading, setDownloading] = useState(false);
 
   const money = (n: number) =>
-    new Intl.NumberFormat('es-AR', {
+    new Intl.NumberFormat('es-BO', {
       style: 'currency',
-      currency: oc?.moneda || 'ARS',
+      currency: oc?.moneda || 'BOB',
       minimumFractionDigits: 2,
     }).format(n ?? 0);
 
-  const fDate = (d?: string) => (d ? new Date(d).toLocaleDateString('es-AR') : '—');
+  const fDate = (d?: string) => (d ? new Date(d).toLocaleDateString('es-BO') : '—');
 
   const handleDownload = async () => {
     setDownloading(true);
@@ -35,7 +35,7 @@ export function DownloadOcPdfButton({ oc, items }: Props) {
       doc.setFontSize(12);
       doc.setFont('helvetica', 'normal');
 
-      doc.text('Transporte Emanuel', marginX, y);
+      doc.text('Transporte Tesla · Potosí', marginX, y);
       doc.text(`Fecha: ${fDate(oc?.fechaOrden)}`, 420, y);
 
       y += 18;

@@ -1,4 +1,4 @@
-import { mutation, query } from "./_generated/server";
+import { adminMutation as mutation, staffQuery as query } from "./authz";
 import { v } from "convex/values";
 
 export const listar = query({

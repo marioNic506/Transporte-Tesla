@@ -52,72 +52,83 @@ export default function NuevoClienteVentas() {
       });
 
       router.push("/clientes-ventas");
-    } catch (err: any) {
+    } catch (err) {
       console.error("❌ Error en crear cliente:", err);
-      setError(err.message || "Error al guardar el cliente.");
+      setError(
+        err instanceof Error
+          ? err.message.replace(/^Uncaught Error:\s*/, "")
+          : "Error al guardar el pasajero.",
+      );
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <div className="min-h-screen bg-[#1b3a3f] p-8 text-[#e8f9f9]">
-      <div className="max-w-3xl mx-auto bg-[#24474d] rounded-xl p-8 border border-[#2f6368] shadow-lg space-y-6">
+    <div className="min-h-screen bg-[#faf9f7] p-8 text-stone-800">
+      <div className="max-w-3xl mx-auto bg-white rounded-xl p-8 border border-stone-200 border-t-4 border-t-[#c62828] shadow-sm space-y-6">
         <div className="flex items-center justify-between">
-          <h1 className="text-2xl font-bold">Nuevo Cliente de Ventas</h1>
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-[0.18em] text-red-700">Transporte Tesla · Potosí</p>
+            <h1 className="text-2xl font-bold text-stone-900">Registrar pasajero</h1>
+          </div>
           <Link
             href="/clientes-ventas"
-            className="flex items-center gap-2 text-[#36b6b0] hover:text-[#2ca6a4]"
+            className="flex items-center gap-2 text-red-700 hover:text-red-900"
           >
             <ArrowLeft size={18} /> Volver
           </Link>
         </div>
 
         {error && (
-          <div className="bg-red-800/30 text-red-300 px-4 py-2 rounded-lg text-sm">
+          <div className="bg-red-50 text-red-700 border border-red-200 px-4 py-2 rounded-lg text-sm">
             {error}
           </div>
         )}
 
         <form onSubmit={handleSubmit} className="grid gap-4">
-          {/* Alias + Razón social */}
+          {/* Nombre */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
-              <label className="text-sm mb-1 block">Alias</label>
+              <label className="text-sm mb-1 block text-stone-700">Nombre para el boleto (opcional)</label>
               <input
-                className="w-full px-4 py-2 rounded-lg border border-[#2f6368] bg-[#1b3a3f]"
+                className="w-full px-4 py-2 rounded-lg border border-stone-300 bg-white"
                 value={alias}
                 onChange={(e) => setAlias(e.target.value)}
-                placeholder="Nombre corto o alias"
+                placeholder="Ej.: María"
               />
             </div>
             <div>
-              <label className="text-sm mb-1 block">Razón Social *</label>
+              <label className="text-sm mb-1 block text-stone-700">Nombre completo *</label>
               <input
-                className="w-full px-4 py-2 rounded-lg border border-[#2f6368] bg-[#1b3a3f]"
+                className="w-full px-4 py-2 rounded-lg border border-stone-300 bg-white"
                 value={razonSocial}
                 onChange={(e) => setRazonSocial(e.target.value)}
               />
             </div>
           </div>
 
-          {/* CUIT + Teléfono */}
+          {/* Documento + Teléfono */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
-              <label className="text-sm mb-1 block">CUIT *</label>
+              <label className="text-sm mb-1 block text-stone-700">Cédula de identidad / NIT *</label>
               <input
-                className="w-full px-4 py-2 rounded-lg border border-[#2f6368] bg-[#1b3a3f]"
+                className="w-full px-4 py-2 rounded-lg border border-stone-300 bg-white"
                 value={cuit}
                 onChange={(e) => setCuit(e.target.value)}
-                placeholder="Ej: 20-93369269-5"
+                placeholder="Número de documento boliviano"
               />
             </div>
             <div>
-              <label className="text-sm mb-1 block">Teléfono *</label>
+              <label className="text-sm mb-1 block text-stone-700">Celular *</label>
               <input
-                className="w-full px-4 py-2 rounded-lg border border-[#2f6368] bg-[#1b3a3f]"
+                type="tel"
+                inputMode="tel"
+                autoComplete="tel"
+                className="w-full px-4 py-2 rounded-lg border border-stone-300 bg-white"
                 value={telefono}
                 onChange={(e) => setTelefono(e.target.value)}
+                placeholder="Ej.: 7XXXXXXX"
               />
             </div>
           </div>
@@ -126,7 +137,7 @@ export default function NuevoClienteVentas() {
           <div>
             <label className="text-sm mb-1 block">Dirección *</label>
             <input
-              className="w-full px-4 py-2 rounded-lg border border-[#2f6368] bg-[#1b3a3f]"
+              className="w-full px-4 py-2 rounded-lg border border-stone-300 bg-white"
               value={direccion}
               onChange={(e) => setDireccion(e.target.value)}
             />
@@ -135,7 +146,7 @@ export default function NuevoClienteVentas() {
             <label className="text-sm mb-1 block">Correo electrónico</label>
             <input
               type="email"
-              className="w-full px-4 py-2 rounded-lg border border-[#2f6368] bg-[#1b3a3f]"
+              className="w-full px-4 py-2 rounded-lg border border-stone-300 bg-white"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="cliente@empresa.com"
@@ -145,25 +156,27 @@ export default function NuevoClienteVentas() {
           {/* Provincia + Ciudad + CP */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             <div>
-              <label className="text-sm mb-1 block">Provincia</label>
+              <label className="text-sm mb-1 block text-stone-700">Departamento</label>
               <input
-                className="w-full px-4 py-2 rounded-lg border border-[#2f6368] bg-[#1b3a3f]"
+                className="w-full px-4 py-2 rounded-lg border border-stone-300 bg-white"
                 value={provincia}
                 onChange={(e) => setProvincia(e.target.value)}
+                placeholder="Ej.: Potosí"
               />
             </div>
             <div>
-              <label className="text-sm mb-1 block">Ciudad</label>
+              <label className="text-sm mb-1 block text-stone-700">Ciudad</label>
               <input
-                className="w-full px-4 py-2 rounded-lg border border-[#2f6368] bg-[#1b3a3f]"
+                className="w-full px-4 py-2 rounded-lg border border-stone-300 bg-white"
                 value={ciudad}
                 onChange={(e) => setCiudad(e.target.value)}
+                placeholder="Ej.: Potosí"
               />
             </div>
             <div>
-              <label className="text-sm mb-1 block">Código Postal</label>
+              <label className="text-sm mb-1 block text-stone-700">Código postal (opcional)</label>
               <input
-                className="w-full px-4 py-2 rounded-lg border border-[#2f6368] bg-[#1b3a3f]"
+                className="w-full px-4 py-2 rounded-lg border border-stone-300 bg-white"
                 value={codigoPostal}
                 onChange={(e) => setCodigoPostal(e.target.value)}
               />
@@ -176,7 +189,7 @@ export default function NuevoClienteVentas() {
             <select
               value={estado}
               onChange={(e) => setEstado(e.target.value as "ACTIVO" | "INACTIVO")}
-              className="w-full px-4 py-2 rounded-lg border border-[#2f6368] bg-[#1b3a3f]"
+              className="w-full px-4 py-2 rounded-lg border border-stone-300 bg-white"
             >
               <option value="ACTIVO">ACTIVO</option>
               <option value="INACTIVO">INACTIVO</option>
@@ -186,10 +199,10 @@ export default function NuevoClienteVentas() {
           <button
             type="submit"
             disabled={loading}
-            className="mt-2 inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#36b6b0] hover:bg-[#2ca6a4] text-white font-semibold transition disabled:opacity-60"
+            className="mt-2 inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#c62828] hover:bg-[#a61f1f] text-white font-semibold transition disabled:opacity-60"
           >
             <Save size={18} />
-            {loading ? "Guardando..." : "Guardar cliente"}
+            {loading ? "Guardando..." : "Guardar pasajero"}
           </button>
         </form>
       </div>

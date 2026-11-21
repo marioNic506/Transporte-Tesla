@@ -1,98 +1,105 @@
 "use client";
-import { useState } from "react";
-import { useQuery, useMutation } from "convex/react";
+
+import { FormEvent, useState } from "react";
+import { useMutation, useQuery } from "convex/react";
 import { api } from "../../../../convex/_generated/api";
-import SelectMarca from "@/components/selectores/SelectMarca";
 
-export default function VehiculosPage() {
-  const [marcaNombre, setMarcaNombre] = useState("");
-  const [marcaId, setMarcaId] = useState<string | undefined>(undefined);
-  const [q, setQ] = useState("");
-  const [nuevoNombre, setNuevoNombre] = useState("");
+export default function TiposVehiculoPage() {
+  const [nombre, setNombre] = useState("");
+  const [error, setError] = useState("");
+  const [guardando, setGuardando] = useState(false);
+  const user = useQuery(api.authz.currentUser, {});
+  const tipos = useQuery(api.tipos_vehiculo.listar, {});
+  const crear = useMutation(api.tipos_vehiculo.crear);
 
-  const res = useQuery(api.vehiculos.buscar, {
-    q,
-    limit: 100,
-    cursor: undefined,
-    marcaId: marcaId ? (marcaId as any) : undefined,
-  });
-  const items = res?.items ?? [];
+  const handleCrear = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const nombreLimpio = nombre.trim();
+    if (!nombreLimpio) return;
 
-  const crear = useMutation(api.vehiculos.crear);
-  const eliminar = useMutation(api.vehiculos.eliminar);
-
-  const handleCrear = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!nuevoNombre.trim() || !marcaId) return;
-    await crear({ nombre: nuevoNombre.trim(), marcaId: marcaId as any });
-    setNuevoNombre("");
+    setError("");
+    setGuardando(true);
+    try {
+      await crear({ nombre: nombreLimpio });
+      setNombre("");
+    } catch (cause) {
+      setError(
+        cause instanceof Error
+          ? cause.message.replace(/^Uncaught Error:\s*/, "")
+          : "No se pudo crear el tipo de vehículo.",
+      );
+    } finally {
+      setGuardando(false);
+    }
   };
 
+  const items = [...(tipos ?? [])].sort((a, b) =>
+    a.nombre.localeCompare(b.nombre, "es"),
+  );
+
   return (
-    <main className="p-6 max-w-4xl mx-auto text-white">
-      <h1 className="text-2xl font-semibold mb-4">🚗 Vehículos</h1>
+    <main className="mx-auto max-w-3xl space-y-5 rounded-2xl border border-stone-200 bg-white p-6 text-stone-900 shadow-sm">
+      <header>
+        <h1 className="text-2xl font-semibold">Tipos de vehículo</h1>
+        <p className="mt-1 text-sm text-stone-600">
+          Tipos disponibles para organizar la flota.
+        </p>
+      </header>
 
-      <div className="grid md:grid-cols-2 gap-3 mb-4">
-        <SelectMarca
-          valueName={marcaNombre}
-          onPick={(nombre, id) => {
-            setMarcaNombre(nombre);
-            setMarcaId(id);
-          }}
-        />
-        <div className="flex items-end gap-2">
-          <div className="flex-1">
-            <label className="text-sm mb-1 block text-neutral-300">Buscar</label>
-            <input
-              value={q}
-              onChange={(e) => setQ(e.target.value)}
-              placeholder="Buscar vehículo…"
-              className="px-3 py-2 text-sm rounded border border-neutral-700 bg-zinc-900 w-full"
-            />
-          </div>
-          {q && (
-            <button
-              onClick={() => setQ("")}
-              className="px-3 h-9 mt-6 text-sm rounded border border-neutral-600 bg-neutral-800 hover:bg-neutral-700"
-            >
-              Limpiar
-            </button>
-          )}
-        </div>
-      </div>
+      {user?.role === "admin" && (
+        <form onSubmit={handleCrear} className="flex flex-col gap-2 sm:flex-row">
+          <input
+            value={nombre}
+            onChange={(event) => setNombre(event.target.value)}
+            placeholder="Ej.: Bus, minibús"
+            maxLength={80}
+            required
+            className="min-w-0 flex-1 rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm text-stone-900"
+          />
+          <button
+            type="submit"
+            disabled={guardando}
+            className="rounded-lg bg-red-700 px-4 py-2 text-sm font-semibold text-white hover:bg-red-800 disabled:opacity-60"
+          >
+            {guardando ? "Guardando…" : "Agregar tipo"}
+          </button>
+        </form>
+      )}
 
-      <div className="rounded border border-neutral-800 overflow-hidden">
-        <table className="w-full text-sm">
-          <thead className="bg-neutral-900">
+      {error && (
+        <p role="alert" className="rounded-lg bg-red-950 px-3 py-2 text-sm text-red-200">
+          {error}
+        </p>
+      )}
+
+      <div className="overflow-hidden rounded-lg border border-stone-200">
+        <table className="w-full text-left text-sm">
+          <thead className="bg-stone-50 text-stone-600">
             <tr>
-              <th className="p-3 text-left">Vehículo</th>
-              <th className="p-3 text-left">Marca</th>
-              <th className="p-3 text-right">Acciones</th>
+              <th className="px-4 py-3 font-semibold">Tipo</th>
+              <th className="px-4 py-3 text-right font-semibold">Registrado</th>
             </tr>
           </thead>
           <tbody>
-            {items.map((it: any) => (
-              <tr key={String(it._id)} className="border-t border-neutral-800">
-                <td className="p-3">{it.nombre}</td>
-                <td className="p-3">{marcaNombre || "—"}</td>
-                <td className="p-3 text-right">
-                  <button
-                    onClick={() => eliminar({ id: it._id })}
-                    className="px-3 py-1 rounded bg-rose-600 hover:bg-rose-500"
-                  >
-                    Eliminar
-                  </button>
+            {items.map((tipo) => (
+              <tr key={tipo._id} className="border-t border-stone-100">
+                <td className="px-4 py-3 text-stone-800">{tipo.nombre}</td>
+                <td className="px-4 py-3 text-right text-stone-500">
+                  {new Date(tipo.creadoEn).toLocaleDateString("es-BO")}
                 </td>
               </tr>
             ))}
-            {items.length === 0 && (
+            {tipos === undefined && (
               <tr>
-                <td className="p-4 text-neutral-400" colSpan={3}>
-                  {marcaId
-                    ? q
-                      ? "Sin coincidencias para esa marca."
-                      : "No hay vehículos cargados para esa marca."
-                    : "Elegí primero una marca."}
+                <td colSpan={2} className="px-4 py-8 text-center text-stone-500">
+                  Cargando tipos…
+                </td>
+              </tr>
+            )}
+            {tipos !== undefined && items.length === 0 && (
+              <tr>
+                <td colSpan={2} className="px-4 py-8 text-center text-stone-500">
+                  Todavía no hay tipos de vehículo registrados.
                 </td>
               </tr>
             )}
@@ -100,20 +107,11 @@ export default function VehiculosPage() {
         </table>
       </div>
 
-      <form onSubmit={handleCrear} className="mt-6 grid md:grid-cols-2 gap-2">
-        <input
-          value={nuevoNombre}
-          onChange={(e) => setNuevoNombre(e.target.value)}
-          placeholder="Nuevo vehículo (ej: Hilux)"
-          className="px-3 py-2 text-sm rounded border border-neutral-700 bg-zinc-900"
-        />
-        <button
-          disabled={!marcaId}
-          className="px-4 py-2 rounded bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50"
-        >
-          Crear
-        </button>
-      </form>
+      {(user?.role === "vendedor" || user?.role === "cliente") && (
+        <p className="text-sm text-stone-600">
+          Catálogo de consulta. Solo administración puede agregar tipos.
+        </p>
+      )}
     </main>
   );
 }

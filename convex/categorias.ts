@@ -1,6 +1,6 @@
 // convex/categorias.ts
 import { v } from "convex/values";
-import { query, mutation } from "./_generated/server";
+import { adminQuery as query, adminMutation as mutation } from "./authz";
 import { norm, slugify, now } from "./_lib";
 
 export const buscar = query({

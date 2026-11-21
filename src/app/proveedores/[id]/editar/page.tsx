@@ -49,7 +49,7 @@ export default function ProveedorEditarPage() {
   }, [proveedor]);
 
   if (!proveedor) {
-    return <div className="p-6 text-gray-300">Cargando...</div>;
+    return <div className="p-6 text-stone-600">Cargando...</div>;
   }
 
   async function onSubmit(e: React.FormEvent) {
@@ -78,11 +78,11 @@ export default function ProveedorEditarPage() {
   }
 
   return (
-    <div className="min-h-screen bg-[#1b3a3f] text-[#e6f6f7] p-6 flex items-center justify-center">
-      <article className="w-full max-w-3xl bg-[#24474d] border border-[#2f6368] rounded-xl p-6 shadow-sm">
+    <div className="min-h-screen bg-[#faf9f7] text-[#292524] p-6 flex items-center justify-center">
+      <article className="w-full max-w-3xl bg-[#ffffff] border border-[#d6d3d1] rounded-xl p-6 shadow-sm">
         <header className="flex items-center justify-between mb-4">
           <h1 className="text-2xl font-bold">Editar proveedor</h1>
-          <Link href={`/proveedores/${id}`} className="px-3 py-1.5 rounded-lg border border-[#2f6368] bg-[#2b5a60] hover:bg-[#2f6368]">
+          <Link href={`/proveedores/${id}`} className="px-3 py-1.5 rounded-lg border border-[#d6d3d1] bg-[#e7e5e4] hover:bg-[#d6d3d1]">
             ← Volver
           </Link>
         </header>
@@ -117,7 +117,7 @@ export default function ProveedorEditarPage() {
             className="sm:col-span-2"
           />
           <Input
-            label="CUIT*"
+            label="NIT*"
             value={form.cuit}
             onChange={(v) => setForm((s) => ({ ...s, cuit: v }))}
           />
@@ -137,24 +137,24 @@ export default function ProveedorEditarPage() {
           </div>
 
           <div>
-            <label className="mb-1 block text-sm text-gray-300">Reputación</label>
+            <label className="mb-1 block text-sm text-stone-600">Reputación</label>
             <input
               type="number"
               min={1}
               max={5}
               value={form.reputacion}
               onChange={(e) => setForm((s) => ({ ...s, reputacion: Number(e.target.value) }))}
-            className="w-full rounded-lg border border-[#2c5a60] bg-[#24474d] px-3 py-2 text-sm text-gray-100 outline-none focus:ring-2 focus:ring-[#36b6b0]"
+            className="w-full rounded-lg border border-[#d6d3d1] bg-[#ffffff] px-3 py-2 text-sm text-stone-800 outline-none focus:ring-2 focus:ring-[#c62828]"
             />
           </div>
 
           <div className="sm:col-span-2">
-            <label className="mb-1 block text-sm text-[#b7e2de]">Notas</label>
+            <label className="mb-1 block text-sm text-[#57534e]">Notas</label>
             <textarea
               rows={4}
               value={form.notas}
               onChange={(e) => setForm((s) => ({ ...s, notas: e.target.value }))}
-              className="w-full rounded-lg border border-[#2c5a60] bg-[#24474d] px-3 py-2 text-sm text-gray-100 outline-none focus:ring-2 focus:ring-[#36b6b0]"
+              className="w-full rounded-lg border border-[#d6d3d1] bg-[#ffffff] px-3 py-2 text-sm text-stone-800 outline-none focus:ring-2 focus:ring-[#c62828]"
             />
           </div>
         </div>
@@ -164,13 +164,13 @@ export default function ProveedorEditarPage() {
         <div className="flex gap-3 justify-end">
           <button
             disabled={saving}
-            className="px-6 py-2.5 rounded-lg bg-[#2ca6a4] hover:bg-[#249390] text-white text-sm font-semibold shadow-sm disabled:opacity-50"
+            className="px-6 py-2.5 rounded-lg bg-[#b91c1c] hover:bg-[#991b1b] text-white text-sm font-semibold shadow-sm disabled:opacity-50"
           >
             {saving ? "Guardando..." : "Guardar cambios"}
           </button>
           <Link
             href={`/proveedores/${id}`}
-            className="px-4 py-2 rounded-lg border border-[#2f6368] bg-[#2b5a60] hover:bg-[#2f6368] text-sm"
+            className="px-4 py-2 rounded-lg border border-[#d6d3d1] bg-[#e7e5e4] hover:bg-[#d6d3d1] text-sm"
           >
             Cancelar
           </Link>
@@ -196,12 +196,12 @@ function Input({
 }) {
   return (
     <div className={className}>
-      <label className="mb-1 block text-sm text-[#b7e2de]">{label}</label>
+      <label className="mb-1 block text-sm text-[#57534e]">{label}</label>
       <input
         value={value}
         onChange={(e) => onChange(e.target.value)}
         type={type}
-        className="w-full rounded-lg border border-[#2c5a60] bg-[#24474d] px-3 py-2 text-sm text-gray-100 outline-none focus:ring-2 focus:ring-[#36b6b0]"
+        className="w-full rounded-lg border border-[#d6d3d1] bg-[#ffffff] px-3 py-2 text-sm text-stone-800 outline-none focus:ring-2 focus:ring-[#c62828]"
       />
     </div>
   );

@@ -1,6 +1,6 @@
 // convex/marcas.ts
 import { v } from "convex/values";
-import { query, mutation } from "./_generated/server";
+import { adminMutation as mutation, fleetCatalogQuery as query } from "./authz";
 import { norm, slugify, now } from "./_lib";
 
 // ============================

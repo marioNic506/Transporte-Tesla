@@ -15,29 +15,29 @@ export default function VentasPage() {
   const facturas = useQuery(api.facturas_ventas.listarConCliente) ?? [];
   const stats = useQuery(api.facturas_ventas.estadisticas);
 
-  // 🔹 Formato moneda ARS
+  // Formato de moneda boliviana.
   const fmt = (n: number) =>
-    new Intl.NumberFormat("es-AR", {
+    new Intl.NumberFormat("es-BO", {
       style: "currency",
-      currency: "ARS",
+      currency: "BOB",
       minimumFractionDigits: 2,
     }).format(n);
 
   return (
-    <div className="min-h-screen bg-[#f8fafa] dark:bg-[#0d1b1e] p-6">
+    <div className="min-h-screen bg-[#f8fafa] dark:bg-[#faf9f7] p-6">
       {/* Header */}
       <div className="flex items-center justify-between mb-8">
-        <h1 className="text-2xl font-bold text-[#1a3b47] dark:text-[#e6f6f7]">
-          Ventas
+        <h1 className="text-2xl font-bold text-[#1a3b47] dark:text-[#292524]">
+          Pasajes vendidos
         </h1>
         <div className="relative">
           <input
             type="text"
-            placeholder="Buscar facturas..."
-            className="pl-10 pr-4 py-2 border border-[#d2e6e9] dark:border-[#23454e] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#36b6b0] bg-white dark:bg-[#11292e] text-gray-700 dark:text-gray-200 w-64 shadow-sm"
+            placeholder="Buscar comprobantes..."
+            className="pl-10 pr-4 py-2 border border-[#d2e6e9] dark:border-[#d6d3d1] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#c62828] bg-white dark:bg-[#ffffff] text-gray-700 dark:text-stone-800 w-64 shadow-sm"
           />
           <Search
-            className="absolute left-3 top-2.5 text-[#7ca6a8] dark:text-[#5ba7a1]"
+            className="absolute left-3 top-2.5 text-[#78716c] dark:text-[#5ba7a1]"
             size={20}
           />
         </div>
@@ -48,7 +48,7 @@ export default function VentasPage() {
         <div className="grid grid-cols-1 md:grid-cols-4 gap-6 mb-10">
           <KpiCard
             icon={DollarSign}
-            color="#2ca6a4"
+            color="#b91c1c"
             label="Total Facturado"
             value={fmt(stats.totalFacturado)}
             subtitle="Último período"
@@ -56,8 +56,8 @@ export default function VentasPage() {
           />
           <KpiCard
             icon={FileText}
-            color="#36b6b0"
-            label="Facturas Emitidas"
+            color="#c62828"
+            label="Ventas registradas"
             value={stats.emitidas}
             subtitle="Registradas en Convex"
             trend="up"
@@ -72,7 +72,7 @@ export default function VentasPage() {
           />
           <KpiCard
             icon={FileText}
-            color="#ff5c5c"
+            color="#c62828"
             label="Vencidas"
             value={stats.vencidas}
             subtitle="Requieren seguimiento"
@@ -82,16 +82,16 @@ export default function VentasPage() {
       )}
 
       {/* Tabla */}
-      <div className="bg-white dark:bg-[#11292e] rounded-xl shadow-md border border-[#e1efef] dark:border-[#1e3c42] p-6">
-        <h2 className="text-xl font-bold text-[#1a3b47] dark:text-[#e8f8f8] mb-4">
-          Listado de Facturas
+      <div className="bg-white dark:bg-[#ffffff] rounded-xl shadow-md border border-[#e1efef] dark:border-[#e7e5e4] p-6">
+        <h2 className="text-xl font-bold text-[#1a3b47] dark:text-[#292524] mb-4">
+          Registro de ventas
         </h2>
 
         <table className="w-full text-left border-collapse">
           <thead>
-            <tr className="bg-[#f2fafa] dark:bg-[#0e2529] text-[#4b6a6e] dark:text-[#9ed1cd]">
-              <th className="p-3">Factura Nº</th>
-              <th className="p-3">Cliente</th>
+            <tr className="bg-[#f2fafa] dark:bg-[#f5f5f4] text-[#4b6a6e] dark:text-[#78716c]">
+              <th className="p-3">Comprobante Nº</th>
+              <th className="p-3">Pasajero</th>
               <th className="p-3">Fecha</th>
               <th className="p-3">Total</th>
               <th className="p-3">Estado</th>
@@ -101,18 +101,18 @@ export default function VentasPage() {
             {facturas.map((f: any) => (
               <tr
                 key={f._id}
-                className="border-t border-[#d8ecec] dark:border-[#1e3c42] hover:bg-[#eefafa] dark:hover:bg-[#15393f] transition"
+                className="border-t border-[#d8ecec] dark:border-[#e7e5e4] hover:bg-[#eefafa] dark:hover:bg-[#fef2f2] transition"
               >
-                <td className="p-3 text-[#1a3b47] dark:text-[#d6f4f4] font-medium">
+                <td className="p-3 text-[#1a3b47] dark:text-[#44403c] font-medium">
                   {f.numero}
                 </td>
-                <td className="p-3 text-[#1a3b47] dark:text-[#d6f4f4]">
+                <td className="p-3 text-[#1a3b47] dark:text-[#44403c]">
                   {f.clienteNombre}
                 </td>
-                <td className="p-3 text-[#1a3b47] dark:text-[#d6f4f4]">
+                <td className="p-3 text-[#1a3b47] dark:text-[#44403c]">
                   {f.fecha}
                 </td>
-                <td className="p-3 text-[#1a3b47] dark:text-[#d6f4f4]">
+                <td className="p-3 text-[#1a3b47] dark:text-[#44403c]">
                   {fmt(f.total)}
                 </td>
                 <td className="p-3">
@@ -138,7 +138,7 @@ function KpiCard({ icon: Icon, color, label, value, subtitle, trend }: any) {
     );
 
   return (
-    <div className="bg-white dark:bg-[#11292e] rounded-xl shadow-md p-6 relative border border-[#e1efef] dark:border-[#1e3c42] transition hover:shadow-lg">
+    <div className="bg-white dark:bg-[#ffffff] rounded-xl shadow-md p-6 relative border border-[#e1efef] dark:border-[#e7e5e4] transition hover:shadow-lg">
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-4">
           <div
@@ -148,10 +148,10 @@ function KpiCard({ icon: Icon, color, label, value, subtitle, trend }: any) {
             {Icon ? <Icon style={{ color }} size={28} /> : null}
           </div>
           <div>
-            <p className="text-[#688b8f] dark:text-[#93c6c1] text-sm mb-1">
+            <p className="text-[#78716c] dark:text-[#78716c] text-sm mb-1">
               {label}
             </p>
-            <p className="text-3xl font-bold text-[#1a3b47] dark:text-[#e8f8f8]">
+            <p className="text-3xl font-bold text-[#1a3b47] dark:text-[#292524]">
               {value}
             </p>
           </div>
@@ -159,7 +159,7 @@ function KpiCard({ icon: Icon, color, label, value, subtitle, trend }: any) {
         {TrendIcon}
       </div>
       {subtitle && (
-        <p className="mt-2 text-sm text-[#688b8f] dark:text-[#93c6c1]">
+        <p className="mt-2 text-sm text-[#78716c] dark:text-[#78716c]">
           {subtitle}
         </p>
       )}
@@ -175,6 +175,8 @@ function EstadoPill({ estado }: { estado: string }) {
   const map: any = {
     PAGADA:
       "bg-green-100 text-green-800 dark:bg-green-800/30 dark:text-green-300",
+    PAGADA_SIMULADA:
+      "bg-violet-100 text-violet-800 dark:bg-violet-800/30 dark:text-violet-300",
     VENCIDA:
       "bg-red-100 text-red-800 dark:bg-red-800/30 dark:text-red-300",
     PENDIENTE:
@@ -188,7 +190,7 @@ function EstadoPill({ estado }: { estado: string }) {
         map[estado] ?? ""
       }`}
     >
-      {estado}
+      {estado === "PAGADA_SIMULADA" ? "PAGADA (SIMULADA)" : estado}
     </span>
   );
 }

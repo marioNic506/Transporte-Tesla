@@ -1,14 +1,35 @@
 "use client";
 
-import { Search, Car, Wrench, AlertTriangle, Settings, PlusCircle } from "lucide-react";
+import {
+  Search,
+  Car,
+  Wrench,
+  AlertTriangle,
+  Settings,
+  PlusCircle,
+  Trash2,
+} from "lucide-react";
 import { useState } from "react";
-import { useQuery } from "convex/react";
+import { useMutation, useQuery } from "convex/react";
 import { api } from "../../../convex/_generated/api";
 import Link from "next/link";
+import Image from "next/image";
+import type { Id } from "../../../convex/_generated/dataModel";
+import type { LucideIcon } from "lucide-react";
 
 export default function VehiculosPage() {
   const [busqueda, setBusqueda] = useState("");
-  const data = useQuery(api.vehiculos.buscar, { q: busqueda })?.items ?? [];
+  const [mostrarArchivados, setMostrarArchivados] = useState(false);
+  const data =
+    useQuery(api.vehiculos.buscar, {
+      q: busqueda,
+      incluirArchivados: mostrarArchivados,
+    })?.items ?? [];
+  const eliminar = useMutation(api.vehiculos.eliminar);
+  const restaurar = useMutation(api.vehiculos.restaurar);
+  const [error, setError] = useState("");
+  const [success, setSuccess] = useState("");
+  const [eliminandoId, setEliminandoId] = useState<Id<"vehiculos"> | null>(null);
 
   const stats = useQuery(api.vehiculos.estadisticas, {}) ?? {
     total: 0,
@@ -17,13 +38,61 @@ export default function VehiculosPage() {
     fuera: 0,
   };
 
+  async function handleEliminar(id: Id<"vehiculos">, nombre: string) {
+    if (
+      !window.confirm(
+        `¿Retirar ${nombre}? Si tiene registros asociados, se archivará y marcará FUERA_SERVICIO para conservar el historial.`
+      )
+    ) {
+      return;
+    }
+
+    setError("");
+    setSuccess("");
+    setEliminandoId(id);
+    try {
+      const resultado = await eliminar({ id });
+      setSuccess(
+        resultado.archivado
+          ? `El bus fue archivado y marcado FUERA_SERVICIO. Se conservaron ${resultado.referencias} registros asociados.`
+          : "El bus se eliminó porque no tenía registros asociados."
+      );
+    } catch (cause) {
+      setError(
+        cause instanceof Error
+          ? cause.message.replace(/^Uncaught Error:\s*/, "")
+          : "No se pudo eliminar el vehículo."
+      );
+    } finally {
+      setEliminandoId(null);
+    }
+  }
+
+  async function handleRestaurar(id: Id<"vehiculos">, nombre: string) {
+    setError("");
+    setSuccess("");
+    setEliminandoId(id);
+    try {
+      await restaurar({ id });
+      setSuccess(`${nombre} fue restaurado; permanece FUERA_SERVICIO hasta que cambies su estado.`);
+    } catch (cause) {
+      setError(
+        cause instanceof Error
+          ? cause.message.replace(/^Uncaught Error:\s*/, "")
+          : "No se pudo restaurar el vehículo."
+      );
+    } finally {
+      setEliminandoId(null);
+    }
+  }
+
   return (
-    <div className="min-h-screen bg-[#0d1b1e] text-[#e8f9f9] p-8 space-y-8 transition-colors duration-300">
+    <div className="min-h-screen bg-[#faf9f7] text-[#292524] p-8 space-y-8 transition-colors duration-300">
       {/* HEADER */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold">Gestión de Vehículos</h1>
-          <p className="text-[#a8d8d3] text-sm">
+          <p className="text-[#78716c] text-sm">
             Administración de flota y estado operativo de los vehículos.
           </p>
         </div>
@@ -34,7 +103,7 @@ export default function VehiculosPage() {
             <input
               type="text"
               placeholder="Buscar vehículo..."
-              className="pl-9 pr-4 py-2 rounded-lg border border-[#2f6368] bg-[#24474d] text-[#e8f9f9] placeholder-gray-400 w-64 focus:outline-none focus:ring-2 focus:ring-[#36b6b0]"
+              className="pl-9 pr-4 py-2 rounded-lg border border-[#d6d3d1] bg-[#ffffff] text-[#292524] placeholder-stone-500 w-64 focus:outline-none focus:ring-2 focus:ring-[#c62828]"
               value={busqueda}
               onChange={(e) => setBusqueda(e.target.value)}
             />
@@ -42,7 +111,7 @@ export default function VehiculosPage() {
 
           <Link
             href="/vehiculos/nuevo"
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#2ca6a4] hover:bg-[#249390] text-white font-semibold shadow-sm"
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#b91c1c] hover:bg-[#991b1b] text-white font-semibold shadow-sm"
           >
             <PlusCircle size={18} />
             Nuevo vehículo
@@ -52,25 +121,49 @@ export default function VehiculosPage() {
 
       {/* KPIs */}
       <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
-        <KpiCard icon={Car} color="#36b6b0" label="Total" value={stats.total} />
-        <KpiCard icon={Wrench} color="#2ca6a4" label="Operativos" value={stats.operativos} />
+        <KpiCard icon={Car} color="#c62828" label="Total" value={stats.total} />
+        <KpiCard icon={Wrench} color="#b91c1c" label="Operativos" value={stats.operativos} />
         <KpiCard icon={Settings} color="#e6b800" label="Mantenimiento" value={stats.mantenimiento} />
-        <KpiCard icon={AlertTriangle} color="#ff5c5c" label="Fuera de servicio" value={stats.fuera} />
+        <KpiCard icon={AlertTriangle} color="#c62828" label="Fuera de servicio" value={stats.fuera} />
       </div>
 
       {/* TABLA */}
-      <div className="bg-[#11292e] rounded-2xl shadow-md border border-[#1e3c42] p-6 transition-all">
-        <h2 className="text-xl font-bold text-[#e8f8f8] mb-4">Listado de Vehículos</h2>
+      <div className="bg-[#ffffff] rounded-2xl shadow-md border border-[#e7e5e4] p-6 transition-all">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-xl font-bold text-[#292524]">Listado de Vehículos</h2>
+          <div className="flex flex-wrap items-center gap-4">
+            <label className="inline-flex items-center gap-2 text-sm text-stone-600">
+              <input
+                type="checkbox"
+                checked={mostrarArchivados}
+                onChange={(event) => setMostrarArchivados(event.target.checked)}
+                className="accent-[#c62828]"
+              />
+              Incluir archivados
+            </label>
+            <p className="text-sm text-stone-500">{data.length} buses</p>
+          </div>
+        </div>
+        {success && (
+          <p role="status" className="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
+            {success}
+          </p>
+        )}
+        {error && (
+          <p role="alert" className="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+            {error}
+          </p>
+        )}
 
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse">
             <thead>
-              <tr className="bg-[#0e2529] text-[#9ed1cd] text-sm">
-                <th className="p-3 font-medium">Nombre</th>
+              <tr className="bg-[#f5f5f4] text-[#78716c] text-sm">
+                <th className="p-3 font-medium">Unidad / modelo</th>
                 <th className="p-3 font-medium">Marca</th>
-                <th className="p-3 font-medium">Patente</th>
-                <th className="p-3 font-medium">Tipo</th>
-                <th className="p-3 font-medium">Capacidad</th>
+                <th className="p-3 font-medium">Placa / código</th>
+                <th className="p-3 font-medium">Tipo / configuración</th>
+                <th className="p-3 font-medium">Asientos</th>
                 <th className="p-3 font-medium">Estado</th>
                 <th className="p-3 font-medium text-right">Acciones</th>
               </tr>
@@ -78,44 +171,89 @@ export default function VehiculosPage() {
 
             <tbody>
               {data.length > 0 ? (
-                data
-                  .filter((v: any) =>
-                    [v.nombre, v.tipo, v.patente].some((x) =>
-                      x?.toLowerCase().includes(busqueda.toLowerCase())
-                    )
-                  )
-                  .map((v: any) => (
-                    <tr key={v._id} className="border-t border-[#1e3c42] hover:bg-[#15393f] transition">
-                      <td className="p-3 text-[#d6f4f4] font-medium">{v.nombre}</td>
-                      <td className="p-3 text-[#d6f4f4]">{v.marcaNombre || "—"}</td>
-                      <td className="p-3 text-[#d6f4f4]">{v.patente || "—"}</td>
-                      <td className="p-3 text-[#d6f4f4]">{v.tipoVehiculoNombre || "—"}</td>
+                data.map((v) => (
+                    <tr key={v._id} className="border-t border-[#e7e5e4] hover:bg-[#fef2f2] transition">
+                      <td className="min-w-52 p-3 text-[#292524] font-semibold">
+                        <div className="flex items-center gap-3">
+                          {v.fotoExteriorUrl ? (
+                            <Image
+                              src={v.fotoExteriorUrl}
+                              alt={`Exterior de ${v.nombre}`}
+                              width={64}
+                              height={48}
+                              unoptimized
+                              className="h-12 w-16 rounded-md object-cover"
+                            />
+                          ) : (
+                            <div
+                              aria-hidden="true"
+                              className="flex h-12 w-16 items-center justify-center rounded-md bg-stone-100 text-stone-400"
+                            >
+                              <Car size={20} />
+                            </div>
+                          )}
+                          <span>{v.nombre}{v.anio ? ` · ${v.anio}` : ""}</span>
+                        </div>
+                      </td>
+                      <td className="p-3 text-[#44403c]">{v.marcaNombre || "—"}</td>
+                      <td className="whitespace-nowrap p-3 font-mono text-[#44403c]">{v.patente || "—"}</td>
+                      <td className="min-w-64 p-3 text-[#44403c]">{v.tipoVehiculoNombre || "—"}</td>
 
-                      <td className="p-3 text-[#d6f4f4]">{v.capacidad ? `${v.capacidad} personas` : "—"}</td>
+                      <td className="p-3 text-stone-700">{v.capacidad ? `${v.capacidad} asientos` : "Sin registrar"}</td>
                       <td className="p-3">
-                        <Estado estado={v.estado} />
+                        <div className="flex flex-col items-start gap-1">
+                          <Estado estado={v.estado} />
+                          {v.archivadoEn && (
+                            <span className="rounded-full bg-stone-100 px-2.5 py-1 text-xs font-semibold text-stone-600">
+                              Archivado
+                            </span>
+                          )}
+                        </div>
                       </td>
                       <td className="p-3">
                         <div className="flex gap-2 justify-end">
                           <Link
                             href={`/vehiculos/${String(v._id)}/`}
-                            className="px-3 py-1.5 rounded-lg bg-[#2ca6a4] hover:bg-[#249390] text-white text-xs font-medium transition"
+                            className="px-3 py-1.5 rounded-lg bg-[#b91c1c] hover:bg-[#991b1b] text-white text-xs font-medium transition"
                           >
                             Ver
                           </Link>
-                          <Link
-                            href={`/vehiculos/${String(v._id)}/editar/`}
-                            className="px-3 py-1.5 rounded-lg bg-[#2ca6a4] hover:bg-[#249390] text-white text-xs font-medium transition"
-                          >
-                            Editar
-                          </Link>
+                          {!v.archivadoEn ? (
+                            <>
+                              <Link
+                                href={`/vehiculos/${String(v._id)}/editar/`}
+                                className="px-3 py-1.5 rounded-lg bg-[#b91c1c] hover:bg-[#991b1b] text-white text-xs font-medium transition"
+                              >
+                                Editar
+                              </Link>
+                              <button
+                                type="button"
+                                onClick={() => void handleEliminar(v._id, v.nombre)}
+                                disabled={eliminandoId === v._id}
+                                aria-label={`Retirar ${v.nombre}`}
+                                className="inline-flex items-center gap-1 rounded-lg border border-red-200 px-3 py-1.5 text-xs font-medium text-red-700 transition hover:bg-red-50 disabled:opacity-60"
+                              >
+                                <Trash2 size={14} />
+                                {eliminandoId === v._id ? "Procesando…" : "Eliminar"}
+                              </button>
+                            </>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => void handleRestaurar(v._id, v.nombre)}
+                              disabled={eliminandoId === v._id}
+                              className="rounded-lg border border-emerald-200 px-3 py-1.5 text-xs font-medium text-emerald-700 hover:bg-emerald-50 disabled:opacity-60"
+                            >
+                              {eliminandoId === v._id ? "Restaurando…" : "Restaurar"}
+                            </button>
+                          )}
                         </div>
                       </td>
                     </tr>
                   ))
               ) : (
                 <tr>
-                  <td colSpan={7} className="text-center py-6 text-gray-400 text-sm">
+                  <td colSpan={7} className="text-center py-6 text-stone-600 text-sm">
                     No hay vehículos registrados aún.
                   </td>
                 </tr>
@@ -129,16 +267,26 @@ export default function VehiculosPage() {
 }
 
 /* ---------- COMPONENTES ---------- */
-function KpiCard({ icon: Icon, color, label, value }: any) {
+function KpiCard({
+  icon: Icon,
+  color,
+  label,
+  value,
+}: {
+  icon: LucideIcon;
+  color: string;
+  label: string;
+  value: number;
+}) {
   return (
-    <div className="bg-[#11292e] rounded-xl border border-[#1e3c42] shadow-md p-6 relative hover:shadow-lg transition">
+    <div className="bg-[#ffffff] rounded-xl border border-[#e7e5e4] shadow-md p-6 relative hover:shadow-lg transition">
       <div className="flex items-center gap-4">
         <div className="p-4 rounded-xl" style={{ backgroundColor: `${color}22` }}>
           <Icon style={{ color }} size={28} />
         </div>
         <div>
-          <p className="text-sm text-[#93c6c1] mb-1">{label}</p>
-          <p className="text-3xl font-bold text-[#e8f8f8]">{value}</p>
+          <p className="text-sm text-[#78716c] mb-1">{label}</p>
+          <p className="text-3xl font-bold text-[#292524]">{value}</p>
         </div>
       </div>
     </div>
@@ -147,15 +295,15 @@ function KpiCard({ icon: Icon, color, label, value }: any) {
 
 function Estado({ estado }: { estado: string }) {
   const map: Record<string, string> = {
-    OPERATIVO: "bg-green-800/30 text-green-300",
-    MANTENIMIENTO: "bg-yellow-800/30 text-yellow-300",
-    FUERA_SERVICIO: "bg-red-800/30 text-red-300",
+    OPERATIVO: "bg-green-50 text-green-800",
+    MANTENIMIENTO: "bg-amber-50 text-amber-900",
+    FUERA_SERVICIO: "bg-red-50 border border-red-200 text-red-800",
   };
 
   return (
     <span
       className={`px-3 py-1 text-xs font-semibold rounded-full ${
-        map[estado] ?? "bg-gray-700 text-gray-300"
+        map[estado] ?? "bg-stone-100 text-stone-700"
       }`}
     >
       {estado}
