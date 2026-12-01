@@ -6,18 +6,19 @@ import { api } from "../../../../convex/_generated/api";
 // Asumiendo que esta es una importación local de tu proyecto, no la modifico
 import { Button } from "@/components/ui/button"; 
 import { useState } from "react";
+import type { Id } from "../../../../convex/_generated/dataModel";
 
 
 type Filtro = "todos" | "pendiente" | "confirmado";
 
 export default function DepositoPage() {
-  const { id } = useParams<{ id: string }>();
+  const { id } = useParams<{ id: Id<"depositos"> }>();
   
   // === DATA ===
-  const deposito = useQuery(api.depositos.getDeposito, { depositoId: id as any });
-  const stock = useQuery(api.depositos.listarStockPorDeposito, { depositoId: id as any });
-  const traspasos = useQuery(api.traspasos.listarPorDeposito, { depositoId: id as any });
-  const movimientos = useQuery(api.movimientos.listarPorDeposito, { depositoId: id as any });
+  const deposito = useQuery(api.depositos.getDeposito, { depositoId: id });
+  const stock = useQuery(api.depositos.listarStockPorDeposito, { depositoId: id });
+  const traspasos = useQuery(api.traspasos.listarPorDeposito, { depositoId: id });
+  const movimientos = useQuery(api.movimientos.listarPorDeposito, { depositoId: id });
 
   const confirmarTraspaso = useMutation(api.traspasos.confirmarTraspaso);
 

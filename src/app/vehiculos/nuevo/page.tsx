@@ -31,12 +31,14 @@ export default function NuevoVehiculoPage() {
   const [tipoVehiculoId, setTipoVehiculoId] = useState("");
   const [patente, setPatente] = useState("");
   const [capacidad, setCapacidad] = useState<number | "">("");
+  const [asientosPiso1, setAsientosPiso1] = useState<number | "">("");
   const [anio, setAnio] = useState<number | "">("");
   const [descripcion, setDescripcion] = useState("");
   const [caracteristicas, setCaracteristicas] = useState("");
   const [fotoExterior, setFotoExterior] = useState<File | null>(null);
   const [fotoInterior, setFotoInterior] = useState<File | null>(null);
   const [estado, setEstado] = useState<EstadoVehiculo>("OPERATIVO");
+  const pisos = 2 as const;
 
   const [error, setError] = useState("");
   const [success, setSuccess] = useState(false);
@@ -56,9 +58,23 @@ export default function NuevoVehiculoPage() {
     e.preventDefault();
     setError("");
     const imagenesSubidas: Id<"_storage">[] = [];
+    const capacidadBus = Number(capacidad);
+    const asientosInferiores = Number(asientosPiso1);
 
     if (!nombre.trim() || !marcaVehiculoId || !tipoVehiculoId) {
       setError("El nombre, la marca y el tipo de vehículo son obligatorios.");
+      return;
+    }
+    if (
+      !Number.isInteger(capacidadBus) ||
+      capacidadBus < 2 ||
+      !Number.isInteger(asientosInferiores) ||
+      asientosInferiores < 1 ||
+      asientosInferiores >= capacidadBus
+    ) {
+      setError(
+        "Registra una capacidad de al menos dos asientos y una cantidad válida para el piso inferior."
+      );
       return;
     }
 
@@ -76,7 +92,9 @@ export default function NuevoVehiculoPage() {
         marcaVehiculoId: marcaVehiculoId as Id<"marcas_vehiculos">,
         tipoVehiculoId: tipoVehiculoId as Id<"tipos_vehiculo">,
         patente: patente || undefined,
-        capacidad: capacidad ? Number(capacidad) : undefined,
+        capacidad: capacidadBus,
+        pisos,
+        asientosPiso1: asientosInferiores,
         anio: anio ? Number(anio) : undefined,
         descripcion: descripcion.trim() || undefined,
         caracteristicas: caracteristicas
@@ -218,7 +236,23 @@ export default function NuevoVehiculoPage() {
           <div className="flex gap-2">
             <select
               value={tipoVehiculoId}
-              onChange={(e) => setTipoVehiculoId(e.target.value)}
+              onChange={(event) => {
+                const tipoId = event.target.value;
+                const tipo = tipos.find((item) => String(item._id) === tipoId);
+                const nombreTipoNormalizado = tipo?.nombre
+                  .normalize("NFD")
+                  .replace(/[\u0300-\u036f]/g, "")
+                  .toUpperCase() ?? "";
+                setTipoVehiculoId(tipoId);
+                const asientosCama = Number(
+                  nombreTipoNormalizado.match(/\b(\d+)\s*CAMA\b/)?.[1],
+                );
+                if (Number.isInteger(asientosCama) && asientosCama > 0) {
+                  setAsientosPiso1(asientosCama);
+                } else if (capacidad) {
+                  setAsientosPiso1(Math.ceil(Number(capacidad) / 2));
+                }
+              }}
               className="input-dark flex-1"
               required
             >
@@ -259,15 +293,48 @@ export default function NuevoVehiculoPage() {
         <Field label="Asientos del bus">
           <input
             type="number"
-            min="1"
+            min="2"
             step="1"
             value={capacidad}
-            onChange={(e) =>
-              setCapacidad(e.target.value ? Number(e.target.value) : "")
-            }
+            required
+            onChange={(event) => {
+              const nextCapacity = event.target.value ? Number(event.target.value) : "";
+              setCapacidad(nextCapacity);
+              if (!asientosPiso1 && typeof nextCapacity === "number" && nextCapacity > 1) {
+                setAsientosPiso1(Math.ceil(nextCapacity / 2));
+              }
+            }}
             placeholder="Ej: 45"
             className="input-dark"
           />
+        </Field>
+
+        <Field label="Pisos del bus">
+          <div className="input-dark flex items-center font-semibold">Dos pisos</div>
+          <span className="text-xs text-stone-400">
+            La flota se configura con dos pisos. La numeración comienza en el piso inferior y continúa en el superior.
+          </span>
+        </Field>
+
+        <Field label="Asientos en el piso inferior">
+          <input
+            type="number"
+            min="1"
+            max={Number(capacidad) > 1 ? Number(capacidad) - 1 : undefined}
+            step="1"
+            value={asientosPiso1}
+            onChange={(event) =>
+              setAsientosPiso1(
+                event.target.value ? Number(event.target.value) : ""
+              )
+            }
+            placeholder="Ej: 12"
+            className="input-dark"
+            required
+          />
+          <span className="text-xs text-stone-400">
+            Los demás asientos se mostrarán en el piso superior.
+          </span>
         </Field>
 
         <Field label="Año de fabricación">
@@ -312,6 +379,9 @@ export default function NuevoVehiculoPage() {
             onChange={(e) => setFotoExterior(e.target.files?.[0] ?? null)}
             className="input-dark"
           />
+          <span className="text-xs text-stone-400">
+            Se mostrará a los clientes al consultar esta salida.
+          </span>
         </Field>
 
         <Field label="Foto interior">
@@ -321,6 +391,9 @@ export default function NuevoVehiculoPage() {
             onChange={(e) => setFotoInterior(e.target.files?.[0] ?? null)}
             className="input-dark"
           />
+          <span className="text-xs text-stone-400">
+            Se mostrará a los clientes al consultar esta salida.
+          </span>
         </Field>
 
         <Field label="Estado">

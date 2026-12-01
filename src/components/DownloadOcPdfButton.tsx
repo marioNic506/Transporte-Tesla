@@ -1,8 +1,16 @@
 'use client';
 
 import { useState } from 'react';
+import type { FunctionReturnType } from "convex/server";
+import { api } from "../../convex/_generated/api";
 
-type Props = { oc: any; items: any[] };
+type OrdenCompraResult = NonNullable<
+  FunctionReturnType<typeof api.ordenesCompra.obtenerConNombres>
+>;
+type Props = {
+  oc: OrdenCompraResult["oc"] & { totalImpuestos?: number };
+  items: (OrdenCompraResult["items"][number] & { productoNombre?: string })[];
+};
 
 // 👇 CAMBIO: export nombrado (no default)
 export function DownloadOcPdfButton({ oc, items }: Props) {
@@ -49,7 +57,7 @@ export function DownloadOcPdfButton({ oc, items }: Props) {
       y += 18;
       doc.text(`Plazo de entrega: ${fDate(oc?.fechaEsperada)}`, marginX, y);
 
-      const rows = (items || []).map((it: any) => {
+      const rows = (items || []).map((it) => {
         const importe =
           (it.cantidadPedida ?? 0) *
           (it.precioUnitario ?? 0) *
@@ -74,7 +82,7 @@ export function DownloadOcPdfButton({ oc, items }: Props) {
       });
 
       const afterTableY =
-        // @ts-ignore
+        // @ts-expect-error: jspdf-autotable adds this property at runtime.
         (doc.lastAutoTable?.finalY as number | undefined) ?? y + 120;
 
       autoTable(doc, {
@@ -94,7 +102,7 @@ export function DownloadOcPdfButton({ oc, items }: Props) {
       });
 
       const endBlockY =
-        // @ts-ignore
+        // @ts-expect-error: jspdf-autotable adds this property at runtime.
         (doc.lastAutoTable?.finalY as number | undefined) ?? afterTableY + 60;
 
       const lineY = endBlockY + 50;

@@ -4,6 +4,7 @@ import { internal } from "./_generated/api";
 import { hashCode } from "./_auth_helpers";
 import { internalMutation } from "./_generated/server";
 import { adminAction, adminMutation, adminQuery } from "./authz";
+import { isSellerLocation } from "./bolivia_locations";
 
 function makeCode() {
   const bytes = crypto.getRandomValues(new Uint8Array(24));
@@ -79,10 +80,80 @@ export const listSellers = adminQuery({
       phone: seller.phone ?? "",
       documentNumber: seller.documentNumber ?? "",
       address: seller.address ?? "",
+      sellerLocation: seller.sellerLocation ?? "",
       createdAt: seller._creationTime,
-      status: seller.sellerStatus === "terminated" ? "terminated" : "active",
+      status: seller.sellerContractDeletedAt
+        ? "deleted"
+        : seller.sellerStatus === "terminated"
+          ? "terminated"
+          : "active",
       terminatedAt: seller.sellerTerminatedAt ?? null,
     })));
+  },
+});
+
+export const listPasswordRecoveryCandidates = adminQuery({
+  args: {},
+  handler: async (ctx) => {
+    const users = await ctx.db.query("users").collect();
+    return users
+      .filter(
+        (user) =>
+          (user.role === "cliente" ||
+            (user.role === "vendedor" &&
+              user.sellerStatus !== "terminated" &&
+              !user.sellerContractDeletedAt)) &&
+          Boolean(user.email),
+      )
+      .map((user) => ({
+        _id: user._id,
+        name: user.name ?? "",
+        email: user.email ?? "",
+        role: user.role as "cliente" | "vendedor",
+      }));
+  },
+});
+
+export const issuePasswordRecoveryCode = adminMutation({
+  args: { userId: v.id("users") },
+  handler: async (ctx, { userId }) => {
+    const user = await ctx.db.get(userId);
+    if (
+      !user?.email ||
+      (user.role !== "cliente" && user.role !== "vendedor") ||
+      (user.role === "vendedor" &&
+        (user.sellerStatus === "terminated" || user.sellerContractDeletedAt))
+    ) {
+      throw new ConvexError("La cuenta no puede recuperar su contraseña.");
+    }
+
+    const email = user.email.trim().toLowerCase();
+    const account = await ctx.db
+      .query("authAccounts")
+      .withIndex("providerAndAccountId", (q) =>
+        q.eq("provider", "password").eq("providerAccountId", email),
+      )
+      .unique();
+    if (!account || account.userId !== userId) {
+      throw new ConvexError("La cuenta no tiene credenciales de contraseña activas.");
+    }
+
+    const priorCodes = await ctx.db
+      .query("authVerificationCodes")
+      .withIndex("accountId", (q) => q.eq("accountId", account._id))
+      .collect();
+    for (const priorCode of priorCodes) {
+      await ctx.db.delete(priorCode._id);
+    }
+
+    const code = makeCode();
+    await ctx.db.insert("authVerificationCodes", {
+      accountId: account._id,
+      provider: "email",
+      code: await hashCode(code),
+      expirationTime: Date.now() + 10 * 60 * 1000,
+    });
+    return { code };
   },
 });
 
@@ -119,12 +190,63 @@ export const reactivateSeller = adminMutation({
     if (seller.sellerStatus !== "terminated") {
       throw new ConvexError("La cuenta de este vendedor ya está activa.");
     }
+    if (seller.sellerContractDeletedAt) {
+      throw new ConvexError("El contrato de este vendedor ya fue eliminado.");
+    }
 
     await ctx.db.patch(userId, {
       sellerStatus: "active",
       sellerReactivatedAt: Date.now(),
       sellerReactivatedBy: adminId,
     });
+  },
+});
+
+export const deleteTerminatedSellerContract = adminMutation({
+  args: { userId: v.id("users") },
+  handler: async (ctx, { userId }) => {
+    const seller = await ctx.db.get(userId);
+    if (!seller || seller.role !== "vendedor") {
+      throw new ConvexError("La cuenta de vendedor no existe.");
+    }
+    if (seller.sellerStatus !== "terminated") {
+      throw new ConvexError("Solo se puede eliminar un contrato ya finalizado.");
+    }
+    if (seller.sellerContractDeletedAt) {
+      throw new ConvexError("El contrato de este vendedor ya fue eliminado.");
+    }
+
+    const accounts = await ctx.db
+      .query("authAccounts")
+      .withIndex("userIdAndProvider", (q) => q.eq("userId", userId))
+      .collect();
+    for (const account of accounts) {
+      const verificationCodes = await ctx.db
+        .query("authVerificationCodes")
+        .withIndex("accountId", (q) => q.eq("accountId", account._id))
+        .collect();
+      for (const verificationCode of verificationCodes) {
+        await ctx.db.delete(verificationCode._id);
+      }
+      await ctx.db.delete(account._id);
+    }
+
+    const sessions = await ctx.db
+      .query("authSessions")
+      .withIndex("userId", (q) => q.eq("userId", userId))
+      .collect();
+    for (const session of sessions) {
+      const refreshTokens = await ctx.db
+        .query("authRefreshTokens")
+        .withIndex("sessionId", (q) => q.eq("sessionId", session._id))
+        .collect();
+      for (const refreshToken of refreshTokens) {
+        await ctx.db.delete(refreshToken._id);
+      }
+      await ctx.db.delete(session._id);
+    }
+
+    await ctx.db.patch(userId, { sellerContractDeletedAt: Date.now() });
   },
 });
 
@@ -135,8 +257,12 @@ export const updateSellerPersonalData = adminMutation({
     phone: v.string(),
     documentNumber: v.string(),
     address: v.string(),
+    sellerLocation: v.string(),
   },
-  handler: async (ctx, { userId, name, phone, documentNumber, address }) => {
+  handler: async (
+    ctx,
+    { userId, name, phone, documentNumber, address, sellerLocation },
+  ) => {
     const seller = await ctx.db.get(userId);
     if (!seller || seller.role !== "vendedor") {
       throw new ConvexError("La cuenta de vendedor no existe.");
@@ -147,9 +273,13 @@ export const updateSellerPersonalData = adminMutation({
       phone: phone.trim(),
       documentNumber: documentNumber.trim(),
       address: address.trim(),
+      sellerLocation: sellerLocation.trim(),
     };
     if (Object.values(fields).some((value) => !value)) {
       throw new ConvexError("Completa todos los datos personales del vendedor.");
+    }
+    if (!isSellerLocation(fields.sellerLocation)) {
+      throw new ConvexError("Selecciona una ciudad válida para la ubicación de operación.");
     }
 
     await ctx.db.patch(userId, fields);

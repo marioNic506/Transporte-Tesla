@@ -4,6 +4,7 @@ import { useQuery, useMutation } from "convex/react";
 import { api } from "../../../../../convex/_generated/api";
 import { useRouter } from "next/navigation";
 import { useState, useEffect, use } from "react";
+import type { Id } from "../../../../../convex/_generated/dataModel";
 
 // Selectores asíncronos
 import SelectCategoria from "@/components/selectores/SelectCategoria";
@@ -34,10 +35,8 @@ export default function EditarRepuestoPage({
   });
 
   // ids para filtros dependientes
-  const [marcaId, setMarcaId] = useState<string | undefined>(undefined);
-  const [vehiculoId, setVehiculoId] = useState<string | undefined>(undefined);
-  const [categoriaId, setCategoriaId] = useState<string | undefined>(undefined);
-  const [modeloId, setModeloId] = useState<string | undefined>(undefined);
+  const [marcaId, setMarcaId] = useState<Id<"marcas"> | undefined>(undefined);
+  const [vehiculoId, setVehiculoId] = useState<Id<"vehiculos"> | undefined>(undefined);
 
   const [loading, setLoading] = useState(false);
 
@@ -56,8 +55,6 @@ export default function EditarRepuestoPage({
       // si ya guardás ids en el doc, podés precargar:
       setMarcaId(repuesto.marcaId);
       setVehiculoId(repuesto.vehiculoId);
-      setCategoriaId(repuesto.categoriaId);
-      setModeloId(repuesto.modeloId);
     }
   }, [repuesto]);
 
@@ -137,9 +134,8 @@ export default function EditarRepuestoPage({
             {/* Selectores asíncronos */}
             <SelectCategoria
               valueName={form.categoria}
-              onPick={(nombre, id) => {
+              onPick={(nombre) => {
                 setForm((p) => ({ ...p, categoria: nombre }));
-                setCategoriaId(id);
               }}
             />
             <SelectMarca
@@ -149,7 +145,6 @@ export default function EditarRepuestoPage({
                 setMarcaId(id);
                 setForm((p) => ({ ...p, vehiculo: "", modeloCompatible: "" }));
                 setVehiculoId(undefined);
-                setModeloId(undefined);
               }}
             />
             <SelectVehiculo
@@ -159,16 +154,14 @@ export default function EditarRepuestoPage({
                 setForm((p) => ({ ...p, vehiculo: nombre }));
                 setVehiculoId(id);
                 setForm((p) => ({ ...p, modeloCompatible: "" }));
-                setModeloId(undefined);
               }}
             />
             <SelectModelo
               valueName={form.modeloCompatible}
               marcaId={marcaId ?? null}
               vehiculoId={vehiculoId ?? null}
-              onPick={(nombre, id) => {
+              onPick={(nombre) => {
                 setForm((p) => ({ ...p, modeloCompatible: nombre }));
-                setModeloId(id);
               }}
             />
 

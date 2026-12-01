@@ -59,7 +59,7 @@ export default function ListaDeClientes() {
                 </tr>
               </thead>
               <tbody>
-                {clientes.map((c: any) => (
+                {clientes.map((c) => (
                   <tr
                     key={c._id}
                     className="border-t border-[#e7e5e4] hover:bg-[#fef2f2] transition"

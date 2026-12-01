@@ -1,14 +1,13 @@
 "use client";
 
 import { useState } from "react";
+import type { Id } from "../../../convex/_generated/dataModel";
 import { useQuery, useMutation } from "convex/react";
 import { api } from "../../../convex/_generated/api";
 import Link from "next/link";
 import {
   Search,
   User,
-  MoreVertical,
-  Eye,
   Pencil,
   Trash2,
   PlusCircle,
@@ -26,12 +25,12 @@ export default function ChoferesPage() {
   const eliminar = useMutation(api.choferes.eliminar);
   const [busqueda, setBusqueda] = useState("");
 
-  const handleEliminar = async (id: string, nombre: string) => {
+  const handleEliminar = async (id: Id<"choferes">, nombre: string) => {
     if (!confirm(`¿Eliminar al chofer ${nombre}?`)) return;
-    await eliminar({ id: id as any });
+    await eliminar({ id: id });
   };
 
-  const filtrados = data.filter((c: any) => {
+  const filtrados = data.filter((c) => {
     const texto = `${c.nombre} ${c.apellido} ${c.dni}`.toLowerCase();
     return texto.includes(busqueda.toLowerCase());
   });
@@ -112,7 +111,7 @@ export default function ChoferesPage() {
                 </tr>
               )}
 
-              {filtrados.map((c: any) => (
+              {filtrados.map((c) => (
                 <tr
                   key={c._id}
                   className="border-t border-[#d8ecec] dark:border-[#e7e5e4] hover:bg-[#eefafa] dark:hover:bg-[#fef2f2] transition"
@@ -158,7 +157,15 @@ export default function ChoferesPage() {
 
 /* === COMPONENTES AUXILIARES === */
 
-function KpiCard({ label, value, color }: any) {
+function KpiCard({
+  label,
+  value,
+  color,
+}: {
+  label: string;
+  value: number;
+  color: string;
+}) {
   return (
     <div className="bg-white dark:bg-[#ffffff] rounded-xl shadow-md p-6 border border-[#e1efef] dark:border-[#e7e5e4] transition">
       <div className="flex items-center gap-4">
@@ -182,7 +189,7 @@ function KpiCard({ label, value, color }: any) {
 }
 
 function Estado({ estado }: { estado: string }) {
-  const map: any = {
+  const map: Record<string, string> = {
     ACTIVO:
       "bg-green-100 text-green-800 dark:bg-green-800/30 dark:text-green-300",
     INACTIVO:

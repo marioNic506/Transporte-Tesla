@@ -7,8 +7,29 @@ import {
 import { v, ConvexError } from "convex/values";
 import type { Doc } from "./_generated/dataModel";
 import type { MutationCtx } from "./_generated/server";
+import {
+  precioMinimoServicio,
+  sugerirClasesServicio,
+  validarTarifasServicio,
+} from "./lib/serviceFares";
 
 type EstadoTerminal = "FINALIZADO" | "CANCELADO";
+const tarifaServicioValidator = v.object({
+  nombre: v.string(),
+  asientoDesde: v.number(),
+  asientoHasta: v.number(),
+  precio: v.number(),
+});
+
+function validarTarifas(tarifas: Parameters<typeof validarTarifasServicio>[0], capacidad: number) {
+  try {
+    return validarTarifasServicio(tarifas, capacidad);
+  } catch (cause) {
+    throw new ConvexError(
+      cause instanceof Error ? cause.message : "Las tarifas del servicio no son válidas.",
+    );
+  }
+}
 
 async function facturasDelViaje(
   ctx: MutationCtx,
@@ -108,6 +129,9 @@ async function guardarHistorial(
       ...(viaje.precioPasaje !== undefined
         ? { precioPasaje: viaje.precioPasaje }
         : {}),
+      ...(viaje.tarifasServicio
+        ? { tarifasServicio: viaje.tarifasServicio }
+        : {}),
       ...(viaje.fecha ? { fecha: viaje.fecha } : {}),
       ...(viaje.horaSalida ? { horaSalida: viaje.horaSalida } : {}),
       estado: accion,
@@ -158,7 +182,8 @@ export const crear = mutation({
     vehiculoId: v.optional(v.id("vehiculos")), // ✅ agregado
     origen: v.string(),
     destino: v.string(),
-    precioPasaje: v.number(),
+    precioPasaje: v.optional(v.number()),
+    tarifasServicio: v.optional(v.array(tarifaServicioValidator)),
     fecha: v.string(),
     horaSalida: v.string(),
   },
@@ -167,7 +192,10 @@ export const crear = mutation({
       throw new ConvexError("Debe indicar origen y destino.");
     if (a.origen.trim() === a.destino.trim())
       throw new ConvexError("El origen y el destino deben ser diferentes.");
-    if (!Number.isFinite(a.precioPasaje) || a.precioPasaje <= 0) {
+    if (
+      a.precioPasaje !== undefined &&
+      (!Number.isFinite(a.precioPasaje) || a.precioPasaje <= 0)
+    ) {
       throw new ConvexError("El precio por pasaje debe ser mayor que cero.");
     }
 
@@ -184,10 +212,23 @@ export const crear = mutation({
       vehiculo.estado !== "OPERATIVO" ||
       !Number.isInteger(vehiculo.capacidad) ||
       !vehiculo.capacidad ||
-      vehiculo.capacidad < 1
+      vehiculo.capacidad < 2
     ) {
       throw new ConvexError(
         "Asigna un bus operativo y registra su capacidad de asientos."
+      );
+    }
+    const tarifasServicio = validarTarifas(
+      a.tarifasServicio,
+      vehiculo.capacidad,
+    );
+    const precioPasaje = precioMinimoServicio(
+      tarifasServicio,
+      a.precioPasaje,
+    );
+    if (!Number.isFinite(precioPasaje) || precioPasaje <= 0) {
+      throw new ConvexError(
+        "Configura una tarifa por clase de servicio o un precio único válido.",
       );
     }
     const chofer = await ctx.db.get(a.choferId);
@@ -201,7 +242,8 @@ export const crear = mutation({
       vehiculoId: a.vehiculoId, // ✅ agregado
       origen: a.origen.trim(),
       destino: a.destino.trim(),
-      precioPasaje: a.precioPasaje,
+      precioPasaje,
+      ...(tarifasServicio ? { tarifasServicio } : {}),
       fecha: a.fecha,
       horaSalida: a.horaSalida,
       estado: "PENDIENTE",
@@ -222,6 +264,7 @@ export const actualizar = mutation({
     origen: v.optional(v.string()),
     destino: v.optional(v.string()),
     precioPasaje: v.optional(v.number()),
+    tarifasServicio: v.optional(v.array(tarifaServicioValidator)),
     fecha: v.optional(v.string()),
     horaSalida: v.optional(v.string()),
     estado: v.optional(
@@ -246,6 +289,34 @@ export const actualizar = mutation({
       throw new ConvexError("El precio por pasaje debe ser mayor que cero.");
     }
 
+    const vehiculoIdDestino = a.vehiculoId ?? viaje.vehiculoId;
+    const vehiculoDestino = vehiculoIdDestino
+      ? await ctx.db.get(vehiculoIdDestino)
+      : null;
+    const tarifasEntrada =
+      a.tarifasServicio !== undefined
+        ? a.tarifasServicio
+        : viaje.tarifasServicio;
+    const tarifasServicio =
+      tarifasEntrada &&
+      (a.tarifasServicio !== undefined ||
+        a.vehiculoId !== undefined && a.vehiculoId !== viaje.vehiculoId)
+        ? validarTarifas(tarifasEntrada, vehiculoDestino?.capacidad ?? 0)
+        : viaje.tarifasServicio;
+    const precioPasaje = tarifasServicio?.length
+      ? precioMinimoServicio(tarifasServicio)
+      : a.precioPasaje ?? viaje.precioPasaje;
+    if (
+      tarifasServicio?.length &&
+      a.precioPasaje !== undefined &&
+      precioPasaje !== undefined &&
+      Math.round(a.precioPasaje * 100) !== Math.round(precioPasaje * 100)
+    ) {
+      throw new ConvexError(
+        "El precio general debe coincidir con la tarifa mínima de las clases configuradas.",
+      );
+    }
+
     const pasajes = await ctx.db
       .query("pasajes")
       .withIndex("byViaje", (q) => q.eq("viajeId", a.id))
@@ -260,8 +331,10 @@ export const actualizar = mutation({
       (a.vehiculoId !== undefined && a.vehiculoId !== viaje.vehiculoId) ||
       (a.origen !== undefined && a.origen.trim() !== viaje.origen) ||
       (a.destino !== undefined && a.destino.trim() !== viaje.destino) ||
-      (a.precioPasaje !== undefined &&
-        a.precioPasaje !== viaje.precioPasaje) ||
+      (precioPasaje !== undefined && precioPasaje !== viaje.precioPasaje) ||
+      (a.tarifasServicio !== undefined &&
+        JSON.stringify(tarifasServicio) !==
+          JSON.stringify(viaje.tarifasServicio)) ||
       (a.fecha !== undefined && a.fecha !== viaje.fecha) ||
       (a.horaSalida !== undefined && a.horaSalida !== viaje.horaSalida);
     if ((pasajes.length || ventaRegistrada) && cambioSalida) {
@@ -289,9 +362,10 @@ export const actualizar = mutation({
       ...(a.vehiculoId ? { vehiculoId: a.vehiculoId } : {}), // ✅ agregado
       ...(a.origen ? { origen: a.origen.trim() } : {}),
       ...(a.destino ? { destino: a.destino.trim() } : {}),
-      ...(a.precioPasaje !== undefined
-        ? { precioPasaje: a.precioPasaje }
+      ...(precioPasaje !== undefined
+        ? { precioPasaje }
         : {}),
+      ...(tarifasServicio ? { tarifasServicio } : {}),
       ...(a.fecha !== undefined ? { fecha: a.fecha || undefined } : {}),
       ...(a.horaSalida !== undefined
         ? { horaSalida: a.horaSalida || undefined }
@@ -322,6 +396,7 @@ export const listarConNombres = query({
     const cacheClientes = new Map();
     const cacheChoferes = new Map();
     const cacheVehiculos = new Map();
+    const cacheTipos = new Map();
 
     const resultados = await Promise.all(
       viajes.map(async (v) => {
@@ -345,9 +420,36 @@ export const listarConNombres = query({
           }
           vehiculo = cacheVehiculos.get(v.vehiculoId);
         }
+        let tipoVehiculo = null;
+        if (vehiculo && !cacheTipos.has(vehiculo.tipoVehiculoId)) {
+          cacheTipos.set(
+            vehiculo.tipoVehiculoId,
+            await ctx.db.get(vehiculo.tipoVehiculoId),
+          );
+        }
+        if (vehiculo) {
+          tipoVehiculo = cacheTipos.get(vehiculo.tipoVehiculoId);
+        }
+        const tarifasServicio =
+          v.tarifasServicio ??
+          (vehiculo
+            ? sugerirClasesServicio(
+                vehiculo.capacidad ?? 0,
+                tipoVehiculo?.nombre ?? "Bus",
+                vehiculo.asientosPiso1,
+              ).map((clase) => ({
+                ...clase,
+                precio: v.precioPasaje ?? 0,
+              }))
+            : []);
 
         return {
           ...v,
+          tarifasServicio,
+          precioPasaje: precioMinimoServicio(
+            tarifasServicio,
+            v.precioPasaje,
+          ),
           clienteNombre: cliente?.razonSocial || cliente?.alias || "Salida abierta",
           choferNombre: chofer
             ? `${chofer.nombre ?? ""} ${chofer.apellido ?? ""}`.trim()
@@ -463,7 +565,10 @@ export const listarConVehiculoYPrecio = query({
           vehiculoEstado: null,
           tipoVehiculoNombre: "Sin tipo",
           tipoVehiculoId: null,
-          precioPasaje: v.precioPasaje ?? 0,
+          precioPasaje: precioMinimoServicio(
+            v.tarifasServicio,
+            v.precioPasaje,
+          ),
         };
       }
 
@@ -471,6 +576,16 @@ export const listarConVehiculoYPrecio = query({
       const tipoVehiculo = tipos.find(
         (t) => t._id === vehiculo.tipoVehiculoId
       );
+      const tarifasServicio =
+        v.tarifasServicio ??
+        sugerirClasesServicio(
+          vehiculo.capacidad ?? 0,
+          tipoVehiculo?.nombre ?? "Bus",
+          vehiculo.asientosPiso1,
+        ).map((clase) => ({
+          ...clase,
+          precio: v.precioPasaje ?? 0,
+        }));
 
       return {
         ...v,
@@ -479,7 +594,11 @@ export const listarConVehiculoYPrecio = query({
         vehiculoEstado: vehiculo.estado,
         tipoVehiculoNombre: tipoVehiculo?.nombre ?? "Sin tipo",
         tipoVehiculoId: tipoVehiculo?._id ?? null,
-        precioPasaje: v.precioPasaje ?? 0,
+        tarifasServicio,
+        precioPasaje: precioMinimoServicio(
+          tarifasServicio,
+          v.precioPasaje,
+        ),
       };
     });
   },
@@ -494,10 +613,13 @@ export const asientosDelViaje = query({
     const vehiculo = viaje.vehiculoId
       ? await ctx.db.get(viaje.vehiculoId)
       : null;
-    const pasajes = await ctx.db
+    const [pasajes, tipoVehiculo] = await Promise.all([
+      ctx.db
       .query("pasajes")
       .withIndex("byViaje", (q) => q.eq("viajeId", viajeId))
-      .collect();
+      .collect(),
+      vehiculo ? ctx.db.get(vehiculo.tipoVehiculoId) : null,
+    ]);
     const ventasAnteriores = viaje.clienteId
       ? await ctx.db
           .query("facturas_ventas")
@@ -516,6 +638,22 @@ export const asientosDelViaje = query({
       capacidad: vehiculo?.capacidad ?? 0,
       asientosVendidos: pasajes.map((pasaje) => pasaje.asiento),
       ventaSinAsiento,
+      tarifasServicio:
+        viaje.tarifasServicio ??
+        (vehiculo
+          ? sugerirClasesServicio(
+              vehiculo.capacidad ?? 0,
+              tipoVehiculo?.nombre ?? "Bus",
+              vehiculo.asientosPiso1,
+            ).map((clase) => ({
+              ...clase,
+              precio: viaje.precioPasaje ?? 0,
+            }))
+          : []),
+      precioPasaje: precioMinimoServicio(
+        viaje.tarifasServicio,
+        viaje.precioPasaje,
+      ),
     };
   },
 });

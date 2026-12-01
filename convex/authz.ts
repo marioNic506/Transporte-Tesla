@@ -28,7 +28,10 @@ async function requireRole(ctx: RoleContext, allowedRoles: readonly AppRole[]) {
   if (!user || !user.role || !allowedRoles.includes(user.role)) {
     throw new ConvexError("No tienes permiso para realizar esta acción.");
   }
-  if (user.role === "vendedor" && user.sellerStatus === "terminated") {
+  if (
+    user.role === "vendedor" &&
+    (user.sellerStatus === "terminated" || user.sellerContractDeletedAt)
+  ) {
     throw new ConvexError("Tu contrato fue finalizado. Comunícate con el administrador.");
   }
 }
@@ -96,8 +99,10 @@ export const currentUser = query({
       name: user.name ?? "",
       email: user.email ?? "",
       profileImageUrl,
+      sellerLocation: user.sellerLocation ?? null,
       role:
-        user.role === "vendedor" && user.sellerStatus === "terminated"
+        user.role === "vendedor" &&
+        (user.sellerStatus === "terminated" || user.sellerContractDeletedAt)
           ? null
           : user.role ?? null,
     };
@@ -172,7 +177,8 @@ export const roleForUser = internalQuery({
   args: { userId: v.id("users") },
   handler: async (ctx, { userId }) => {
     const user = await ctx.db.get(userId);
-    return user?.role === "vendedor" && user.sellerStatus === "terminated"
+    return user?.role === "vendedor" &&
+      (user.sellerStatus === "terminated" || user.sellerContractDeletedAt)
       ? null
       : user?.role ?? null;
   },

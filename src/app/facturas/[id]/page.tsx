@@ -77,12 +77,12 @@ export default function ComprobanteDetallePage() {
         {["EFECTIVO", "TRANSFERENCIA", "CHEQUE", "TARJETA", "OTRO"].map(
           (medio) => {
             const pagosMetodo = pagos
-              .filter((p: any) => p.medio === medio)
-              .reduce((a: number, b: any) => a + b.importe, 0);
+              .filter((p) => p.medio === medio)
+              .reduce((a: number, b) => a + b.importe, 0);
 
             const refs = pagos
-              .filter((p: any) => p.medio === medio && p.referencia)
-              .map((p: any) => p.referencia)
+              .filter((p) => p.medio === medio && p.referencia)
+              .map((p) => p.referencia)
               .join(", ");
 
             return (
@@ -115,7 +115,7 @@ export default function ComprobanteDetallePage() {
             </tr>
           </thead>
           <tbody>
-            {detalle.map((d: any) => (
+            {detalle.map((d) => (
               <tr
                 key={d._id}
                 className="border-t border-[#e7e5e4] hover:bg-[#e7e5e4] transition"

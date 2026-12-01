@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { useAuthActions } from "@convex-dev/auth/react";
 import { useConvexAuth, useQuery } from "convex/react";
 import { api } from "@convex/_generated/api";
+import { CIUDADES_POR_DEPARTAMENTO } from "@convex/bolivia_locations";
 
 type Role = "admin" | "vendedor" | "cliente";
 const homeByRole: Record<Role, string> = {
@@ -22,7 +23,7 @@ export default function LoginForm({
   const router = useRouter();
   const { signIn, signOut } = useAuthActions();
   const { isAuthenticated } = useConvexAuth();
-  const [flow, setFlow] = useState<"signIn" | "signUp">("signIn");
+  const [flow, setFlow] = useState<"signIn" | "signUp" | "reset">("signIn");
   const [role, setRole] = useState<Role>(adminOnly ? "admin" : "cliente");
   const [pendingRole, setPendingRole] = useState<Role | null>(null);
   const [error, setError] = useState("");
@@ -39,6 +40,32 @@ export default function LoginForm({
     (adminOnly
       ? user.role === "admin"
       : user.role === "cliente" || user.role === "vendedor");
+
+  function authErrorMessage(cause: unknown) {
+    const message =
+      cause instanceof Error
+        ? cause.message.replace(/^Uncaught Error:\s*/, "")
+        : "";
+    if (
+      flow === "signUp" &&
+      /InvalidAccountId/i.test(message)
+    ) {
+      return "Este correo ya tiene una cuenta. Inicia sesión o usa otro correo.";
+    }
+    if (
+      flow === "reset" &&
+      /Invalid code|Could not verify code|InvalidAccountId/i.test(message)
+    ) {
+      return "El correo o el código no corresponden, o el código ya venció. Pide uno nuevo al administrador.";
+    }
+    if (/InvalidSecret|InvalidAccountId|Invalid credentials/i.test(message)) {
+      return "El correo o la contraseña son incorrectos. Verifica tus datos e inténtalo de nuevo.";
+    }
+    if (/TooManyFailedAttempts/i.test(message)) {
+      return "Hubo demasiados intentos fallidos. Espera un momento antes de volver a intentarlo.";
+    }
+    return message || "No se pudo completar el acceso. Inténtalo nuevamente.";
+  }
 
   useEffect(() => {
     if (
@@ -61,7 +88,7 @@ export default function LoginForm({
           ? "La sesión activa no tiene un usuario o rol válido. Se cerró; inicia sesión nuevamente."
           : adminOnly
             ? "La sesión activa no es de administrador. Se cerró; inicia sesión con la cuenta administrativa."
-            : "Las cuentas de administrador deben iniciar sesión desde /admin."
+            : "La sesión activa no es válida para este inicio de sesión. Se cerró; inicia sesión nuevamente."
         : `Las credenciales corresponden a una cuenta ${user?.role}. Selecciona ese tipo de cuenta e inténtalo otra vez.`;
       setRejectingSession(true);
       setBusy(true);
@@ -116,7 +143,7 @@ export default function LoginForm({
     setPendingRole(role);
 
     const formData = new FormData(event.currentTarget);
-    formData.set("flow", flow);
+    formData.set("flow", flow === "reset" ? "reset-verification" : flow);
     formData.set("accountType", role);
 
     try {
@@ -138,7 +165,7 @@ export default function LoginForm({
           "El administrador existe, pero no tiene una cuenta de contraseña vinculada. Completa la recuperación con el código temporal configurado en Convex y define una contraseña nueva.",
         );
       } else {
-        setError(message);
+        setError(authErrorMessage(cause));
       }
     } finally {
       setBusy(false);
@@ -175,21 +202,25 @@ export default function LoginForm({
             ? "Iniciar sesión"
             : adminOnly && setupStatus?.adminRecoveryAvailable
               ? "Recuperar acceso administrativo"
-              : "Crear una cuenta"}
+              : flow === "reset"
+                ? "Restablecer contraseña"
+                : "Crear una cuenta"}
         </h1>
         <p className="mt-1 text-sm text-stone-600">
           {flow === "signIn"
             ? adminOnly
               ? "Acceso exclusivo para administración."
               : "Elige cliente o vendedor e ingresa tus credenciales."
-            : adminOnly && setupStatus?.adminRecoveryAvailable
-              ? "Vincula una nueva contraseña al administrador existente. Sus datos no se eliminarán."
-              : adminOnly
-                ? "Activa la cuenta inicial de administración."
-                : "Elige el tipo de cuenta que te corresponde."}
+            : flow === "reset"
+              ? "Solicita al administrador un código temporal y úsalo aquí para elegir una contraseña nueva."
+              : adminOnly && setupStatus?.adminRecoveryAvailable
+                ? "Vincula una nueva contraseña al administrador existente. Sus datos no se eliminarán."
+                : adminOnly
+                  ? "Activa la cuenta inicial de administración."
+                  : "Elige el tipo de cuenta que te corresponde."}
         </p>
 
-        {flow === "signIn" && !adminOnly && (
+        {(flow === "signIn" || flow === "reset") && !adminOnly && (
           <label className="mt-6 block text-sm font-medium text-stone-700">
             Tipo de cuenta
             <select
@@ -314,6 +345,33 @@ export default function LoginForm({
                           className="mt-1 w-full rounded-lg border border-stone-300 px-3 py-2.5"
                         />
                       </label>
+                      <label className="block text-sm font-medium text-stone-700">
+                        Ciudad/departamento donde operas
+                        <select
+                          name="sellerLocation"
+                          required
+                          defaultValue=""
+                          className="mt-1 w-full rounded-lg border border-stone-300 bg-white px-3 py-2.5"
+                        >
+                          <option value="" disabled>
+                            Selecciona tu ubicación
+                          </option>
+                          {CIUDADES_POR_DEPARTAMENTO.map(
+                            ({ departamento, ciudades }) => (
+                              <optgroup key={departamento} label={departamento}>
+                                {ciudades.map((ciudad) => (
+                                  <option
+                                    key={ciudad}
+                                    value={`${ciudad} · ${departamento}`}
+                                  >
+                                    {ciudad}
+                                  </option>
+                                ))}
+                              </optgroup>
+                            ),
+                          )}
+                        </select>
+                      </label>
                     </>
                   )}
                   {(adminOnly || role === "vendedor") && (
@@ -346,10 +404,21 @@ export default function LoginForm({
                 className="mt-1 w-full rounded-lg border border-stone-300 px-3 py-2.5"
               />
             </label>
+            {flow === "reset" && (
+              <label className="block text-sm font-medium text-stone-700">
+                Código temporal del administrador
+                <input
+                  name="code"
+                  autoComplete="one-time-code"
+                  required
+                  className="mt-1 w-full rounded-lg border border-stone-300 px-3 py-2.5"
+                />
+              </label>
+            )}
             <label className="block text-sm font-medium text-stone-700">
-              Contraseña
+              {flow === "reset" ? "Nueva contraseña" : "Contraseña"}
               <input
-                name="password"
+                name={flow === "reset" ? "newPassword" : "password"}
                 type="password"
                 autoComplete={
                   flow === "signIn" ? "current-password" : "new-password"
@@ -385,9 +454,11 @@ export default function LoginForm({
                 ? "Procesando…"
                 : flow === "signIn"
                   ? "Ingresar"
-                  : adminOnly && setupStatus?.adminRecoveryAvailable
-                    ? "Restablecer acceso administrativo"
-                  : "Crear cuenta"}
+                  : flow === "reset"
+                    ? "Cambiar contraseña"
+                    : adminOnly && setupStatus?.adminRecoveryAvailable
+                      ? "Restablecer acceso administrativo"
+                      : "Crear cuenta"}
             </button>
           </form>
         )}
@@ -428,6 +499,30 @@ export default function LoginForm({
                   : "Activar cuenta inicial de administrador"
                 : "¿Eres nuevo? Crear cuenta"
               : "Ya tengo cuenta"}
+          </button>
+        )}
+        {!hasActiveSession && !adminOnly && flow === "signIn" && (
+          <button
+            type="button"
+            onClick={() => {
+              setFlow("reset");
+              setError("");
+            }}
+            className="mt-2 w-full text-sm font-medium text-stone-600 hover:text-[#b91c1c] hover:underline"
+          >
+            ¿Olvidaste tu contraseña? Recuperar con código
+          </button>
+        )}
+        {!hasActiveSession && flow === "reset" && (
+          <button
+            type="button"
+            onClick={() => {
+              setFlow("signIn");
+              setError("");
+            }}
+            className="mt-2 w-full text-sm font-medium text-stone-600 hover:text-[#b91c1c] hover:underline"
+          >
+            Volver al inicio de sesión
           </button>
         )}
         {!hasActiveSession &&

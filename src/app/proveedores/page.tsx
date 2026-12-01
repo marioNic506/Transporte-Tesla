@@ -118,7 +118,7 @@ export default function ProveedoresPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-[#e7e5e4]">
-              {data.map((p: any) => (
+              {data.map((p) => (
                 <tr key={String(p._id)} className="hover:bg-[#fef2f2] transition">
                   <td className="px-4 py-2.5 font-medium text-white">{p.nombre}</td>
                   <td className="px-4 py-2.5">{p.contacto_principal}</td>

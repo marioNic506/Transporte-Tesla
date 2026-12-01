@@ -11,7 +11,7 @@ export default function PendientesPage() {
 
   // Filtrar solo ingresos no confirmados
   const ingresosPendientes = pendientes.filter(
-    (m: any) => m.tipoMovimiento?.ingreso_egreso === "ingreso" && !m.confirmado
+    (m) => m.tipoMovimiento?.ingreso_egreso === "ingreso" && !m.confirmado
   );
 
   if (ingresosPendientes.length === 0) {
@@ -21,7 +21,7 @@ export default function PendientesPage() {
   return (
     <div className="p-6 space-y-4">
       <h1 className="text-2xl font-bold text-white">📥 Ingresos pendientes</h1>
-      {ingresosPendientes.map((m: any) => (
+      {ingresosPendientes.map((m) => (
         <Card key={m._id} className="bg-zinc-900">
           <CardContent className="p-4 flex justify-between items-center">
             <div>

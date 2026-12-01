@@ -7,7 +7,8 @@ import { api } from "../../../convex/_generated/api";
 import { useState, useMemo } from "react";
 
 export default function RepuestosPage() {
-  const list = useQuery(api.repuestos.listar) ?? [];
+  const listQuery = useQuery(api.repuestos.listar);
+  const list = useMemo(() => listQuery ?? [], [listQuery]);
   const eliminarRepuesto = useMutation(api.repuestos.eliminar);
 
   // Buscador global
@@ -20,7 +21,7 @@ export default function RepuestosPage() {
   const [vehiculoFiltro, setVehiculoFiltro] = useState("");
 
   // Normalizador
-  const norm = (s: any) =>
+  const norm = (s: string | undefined) =>
     (s ?? "")
       .toString()
       .toLowerCase()
@@ -28,16 +29,16 @@ export default function RepuestosPage() {
       .replace(/[\u0300-\u036f]/g, "");
 
   // Opciones únicas para selects
-  const marcas = [...new Set(list.map((r: any) => r.marca).filter(Boolean))];
-  const modelos = [...new Set(list.map((r: any) => r.modeloCompatible).filter(Boolean))];
-  const categorias = [...new Set(list.map((r: any) => r.categoria).filter(Boolean))];
-  const vehiculos = [...new Set(list.map((r: any) => r.vehiculo).filter(Boolean))];
+  const marcas = [...new Set(list.map((r) => r.marca).filter(Boolean))];
+  const modelos = [...new Set(list.map((r) => r.modeloCompatible).filter(Boolean))];
+  const categorias = [...new Set(list.map((r) => r.categoria).filter(Boolean))];
+  const vehiculos = [...new Set(list.map((r) => r.vehiculo).filter(Boolean))];
 
   // Filtrado combinado
   const filtered = useMemo(() => {
     const q = norm(buscar).trim();
 
-    return list.filter((r: any) => {
+    return list.filter((r) => {
       // Filtros select
       if (marcaFiltro && r.marca !== marcaFiltro) return false;
       if (modeloFiltro && r.modeloCompatible !== modeloFiltro) return false;
@@ -180,7 +181,7 @@ export default function RepuestosPage() {
               </tr>
             </thead>
             <tbody>
-              {filtered.map((r: any) => (
+              {filtered.map((r) => (
                 <tr
                   key={r._id}
                   // Fila ajustada

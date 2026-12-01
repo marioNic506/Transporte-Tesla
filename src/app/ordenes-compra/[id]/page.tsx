@@ -4,6 +4,7 @@ import { useParams } from "next/navigation";
 import { useQuery } from "convex/react";
 import { api } from "../../../../convex/_generated/api";
 import { DownloadOcPdfButton } from "../../../components/DownloadOcPdfButton";
+import type { Id } from "../../../../convex/_generated/dataModel";
 
 // 🔑 Formato moneda argentino
 const moneyFmt = (moneda: string) =>
@@ -15,8 +16,8 @@ const moneyFmt = (moneda: string) =>
   });
 
 export default function OCDetail() {
-  const { id } = useParams<{ id: string }>();
-  const data = useQuery(api.ordenesCompra.obtenerConNombres, { id: id as any });
+  const { id } = useParams<{ id: Id<"ordenes_compra"> }>();
+  const data = useQuery(api.ordenesCompra.obtenerConNombres, { id: id });
 
   if (!data)
     return (
@@ -38,7 +39,7 @@ export default function OCDetail() {
       <div className="flex items-center justify-between max-w-5xl mx-auto">
         <h1 className="text-2xl font-bold text-[#292524]">Orden de compra</h1>
         {/* El componente DownloadOcPdfButton queda tal cual para no modificar la funcionalidad */}
-        <DownloadOcPdfButton oc={oc as any} items={items as any[]} />
+        <DownloadOcPdfButton oc={oc} items={items} />
       </div>
 
       {/* Datos principales - Usamos el color de caja/fondo secundario: `#ffffff` */}
@@ -71,7 +72,7 @@ export default function OCDetail() {
             </tr>
           </thead>
           <tbody>
-            {items.map((it: any) => {
+            {items.map((it) => {
               const importe =
                 it.cantidadPedida *
                 it.precioUnitario *

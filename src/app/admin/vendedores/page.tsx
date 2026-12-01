@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
+import { CIUDADES_POR_DEPARTAMENTO } from "@convex/bolivia_locations";
 
 type SellerRecord = {
   _id: Id<"users">;
@@ -25,6 +26,7 @@ type SellerRecord = {
   phone: string;
   documentNumber: string;
   address: string;
+  sellerLocation: string;
   createdAt: number;
   status: string;
   terminatedAt: number | null;
@@ -39,15 +41,29 @@ function errorMessage(cause: unknown) {
 export default function SellerInvitationsPage() {
   const invitations = useQuery(api.admin_auth.listSellerInvites, {});
   const sellers = useQuery(api.admin_auth.listSellers, {});
+  const recoveryCandidates = useQuery(
+    api.admin_auth.listPasswordRecoveryCandidates,
+    {},
+  );
   const createInvite = useAction(api.admin_auth.createSellerInvite);
   const revokeInvite = useMutation(api.admin_auth.revokeSellerInvite);
   const terminateSeller = useMutation(api.admin_auth.terminateSellerContract);
   const reactivateSeller = useMutation(api.admin_auth.reactivateSeller);
   const updateSeller = useMutation(api.admin_auth.updateSellerPersonalData);
+  const deleteSellerContract = useMutation(
+    api.admin_auth.deleteTerminatedSellerContract,
+  );
+  const issueRecoveryCode = useMutation(
+    api.admin_auth.issuePasswordRecoveryCode,
+  );
   const [generatedCode, setGeneratedCode] = useState("");
+  const [generatedRecoveryCode, setGeneratedRecoveryCode] = useState("");
+  const [recoveryRecipient, setRecoveryRecipient] = useState("");
   const [busy, setBusy] = useState(false);
   const [revokingId, setRevokingId] = useState<Id<"seller_invitations"> | null>(null);
   const [updatingSellerId, setUpdatingSellerId] = useState<Id<"users"> | null>(null);
+  const [issuingRecoveryFor, setIssuingRecoveryFor] =
+    useState<Id<"users"> | null>(null);
   const [editingSeller, setEditingSeller] = useState<SellerRecord | null>(null);
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState("");
@@ -71,6 +87,31 @@ export default function SellerInvitationsPage() {
     try {
       await navigator.clipboard.writeText(generatedCode);
       setCopied(true);
+      setError("");
+    } catch (cause) {
+      setError(`No se pudo copiar el código: ${errorMessage(cause)}`);
+    }
+  }
+
+  async function issueRecovery(userId: Id<"users">, recipient: string) {
+    setIssuingRecoveryFor(userId);
+    setGeneratedRecoveryCode("");
+    setRecoveryRecipient("");
+    setError("");
+    try {
+      const result = await issueRecoveryCode({ userId });
+      setGeneratedRecoveryCode(result.code);
+      setRecoveryRecipient(recipient);
+    } catch (cause) {
+      setError(errorMessage(cause));
+    } finally {
+      setIssuingRecoveryFor(null);
+    }
+  }
+
+  async function copyRecoveryCode() {
+    try {
+      await navigator.clipboard.writeText(generatedRecoveryCode);
       setError("");
     } catch (cause) {
       setError(`No se pudo copiar el código: ${errorMessage(cause)}`);
@@ -117,6 +158,25 @@ export default function SellerInvitationsPage() {
     }
   }
 
+  async function deleteContract(userId: Id<"users">, name: string) {
+    if (
+      !window.confirm(
+        `¿Eliminar el contrato finalizado de ${name}? Se quitarán sus credenciales y acceso; las ventas y su identificación histórica se conservarán. Esta acción no se puede deshacer.`,
+      )
+    ) {
+      return;
+    }
+    setUpdatingSellerId(userId);
+    setError("");
+    try {
+      await deleteSellerContract({ userId });
+    } catch (cause) {
+      setError(errorMessage(cause));
+    } finally {
+      setUpdatingSellerId(null);
+    }
+  }
+
   async function saveSellerData(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!editingSeller) return;
@@ -130,6 +190,7 @@ export default function SellerInvitationsPage() {
         phone: String(formData.get("phone") ?? ""),
         documentNumber: String(formData.get("documentNumber") ?? ""),
         address: String(formData.get("address") ?? ""),
+        sellerLocation: String(formData.get("sellerLocation") ?? ""),
       });
       setEditingSeller(null);
     } catch (cause) {
@@ -214,6 +275,33 @@ export default function SellerInvitationsPage() {
                 className="mt-1 w-full rounded-lg border border-stone-300 bg-white px-3 py-2"
               />
             </label>
+            <label className="text-sm font-medium text-stone-700 sm:col-span-2">
+              Ciudad/departamento de operación
+              <select
+                name="sellerLocation"
+                defaultValue={editingSeller.sellerLocation}
+                required
+                className="mt-1 w-full rounded-lg border border-stone-300 bg-white px-3 py-2"
+              >
+                <option value="" disabled>
+                  Selecciona la ubicación
+                </option>
+                {CIUDADES_POR_DEPARTAMENTO.map(
+                  ({ departamento, ciudades }) => (
+                    <optgroup key={departamento} label={departamento}>
+                      {ciudades.map((ciudad) => (
+                        <option
+                          key={ciudad}
+                          value={`${ciudad} · ${departamento}`}
+                        >
+                          {ciudad}
+                        </option>
+                      ))}
+                    </optgroup>
+                  ),
+                )}
+              </select>
+            </label>
             <div className="flex gap-3 sm:col-span-2">
               <button
                 type="submit"
@@ -241,13 +329,14 @@ export default function SellerInvitationsPage() {
           </p>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[68rem] text-left text-sm">
+            <table className="w-full min-w-[76rem] text-left text-sm">
               <thead className="bg-stone-50 text-xs uppercase text-stone-500">
                 <tr>
                   <th className="px-4 py-3 font-semibold">Nombre / correo</th>
                   <th className="px-4 py-3 font-semibold">Teléfono</th>
                   <th className="px-4 py-3 font-semibold">CI / documento</th>
                   <th className="px-4 py-3 font-semibold">Dirección</th>
+                  <th className="px-4 py-3 font-semibold">Ubicación</th>
                   <th className="px-4 py-3 font-semibold">Registro / estado</th>
                   <th className="px-4 py-3 font-semibold">Acción</th>
                 </tr>
@@ -287,6 +376,9 @@ export default function SellerInvitationsPage() {
                     <td className="max-w-xs px-4 py-4 text-stone-700">
                       {seller.address || "—"}
                     </td>
+                    <td className="px-4 py-4 text-stone-700">
+                      {seller.sellerLocation || "Sin ubicación"}
+                    </td>
                     <td className="px-4 py-4">
                       <p className="text-stone-700">
                         {new Date(seller.createdAt).toLocaleDateString("es-BO")}
@@ -295,10 +387,16 @@ export default function SellerInvitationsPage() {
                         className={`mt-1 inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${
                           seller.status === "active"
                             ? "bg-emerald-100 text-emerald-800"
-                            : "bg-red-100 text-red-800"
+                            : seller.status === "deleted"
+                              ? "bg-stone-200 text-stone-700"
+                              : "bg-red-100 text-red-800"
                         }`}
                       >
-                        {seller.status === "active" ? "Activo" : "Contrato finalizado"}
+                        {seller.status === "active"
+                          ? "Activo"
+                          : seller.status === "deleted"
+                            ? "Contrato eliminado · acceso retirado"
+                            : "Contrato finalizado"}
                       </span>
                       {seller.status === "terminated" && seller.terminatedAt !== null && (
                         <p className="mt-1 text-xs text-stone-500">
@@ -329,7 +427,8 @@ export default function SellerInvitationsPage() {
                             <UserRoundX size={15} />
                             {updatingSellerId === seller._id ? "Guardando…" : "Finalizar contrato"}
                           </button>
-                        ) : (
+                        ) : seller.status === "terminated" ? (
+                          <>
                           <button
                             type="button"
                             onClick={() => void changeSellerStatus(seller._id, "reactivate")}
@@ -339,6 +438,27 @@ export default function SellerInvitationsPage() {
                             <UserRoundCheck size={15} />
                             {updatingSellerId === seller._id ? "Guardando…" : "Reactivar"}
                           </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              void deleteContract(
+                                seller._id,
+                                seller.name || seller.email,
+                              )
+                            }
+                            disabled={updatingSellerId === seller._id}
+                            className="inline-flex items-center gap-1.5 whitespace-nowrap text-sm font-medium text-red-700 hover:text-red-900 disabled:opacity-60"
+                          >
+                            <UserRoundX size={15} />
+                            {updatingSellerId === seller._id
+                              ? "Eliminando…"
+                              : "Eliminar contrato finalizado"}
+                          </button>
+                          </>
+                        ) : (
+                          <span className="text-xs text-stone-500">
+                            Sin acceso y sin contrato activo
+                          </span>
                         )}
                       </div>
                     </td>
@@ -346,6 +466,80 @@ export default function SellerInvitationsPage() {
                 ))}
               </tbody>
             </table>
+          </div>
+        )}
+      </section>
+
+      <section className="overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-sm">
+        <div className="border-b border-stone-200 px-6 py-4">
+          <h2 className="font-semibold text-stone-900">
+            Recuperación de contraseñas
+          </h2>
+          <p className="mt-1 text-sm text-stone-600">
+            Emite un código de un solo uso, válido por 10 minutos. Entrégalo
+            directamente al titular; nunca solicites ni compartas su contraseña.
+          </p>
+        </div>
+        {recoveryCandidates === undefined ? (
+          <p className="px-6 py-5 text-sm text-stone-600">
+            Cargando cuentas…
+          </p>
+        ) : recoveryCandidates.length === 0 ? (
+          <p className="px-6 py-5 text-sm text-stone-600">
+            No hay cuentas activas para recuperar.
+          </p>
+        ) : (
+          <div className="divide-y divide-stone-100">
+            {recoveryCandidates.map((candidate) => (
+              <div
+                key={candidate._id}
+                className="flex flex-wrap items-center justify-between gap-3 px-6 py-4"
+              >
+                <div>
+                  <p className="font-medium text-stone-900">
+                    {candidate.name || candidate.email}
+                  </p>
+                  <p className="text-sm text-stone-600">
+                    {candidate.email} ·{" "}
+                    {candidate.role === "cliente" ? "Cliente" : "Vendedor"}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    void issueRecovery(candidate._id, candidate.email)
+                  }
+                  disabled={issuingRecoveryFor !== null}
+                  className="inline-flex items-center gap-2 rounded-lg border border-stone-300 px-3 py-2 text-sm font-medium text-stone-700 hover:bg-stone-50 disabled:opacity-60"
+                >
+                  <KeyRound size={15} />
+                  {issuingRecoveryFor === candidate._id
+                    ? "Generando…"
+                    : "Emitir código"}
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+        {generatedRecoveryCode && (
+          <div className="m-5 rounded-xl border border-emerald-200 bg-emerald-50 p-4">
+            <p className="text-sm font-semibold text-emerald-900">
+              Código para {recoveryRecipient}. Entrégalo al titular ahora; solo
+              se muestra una vez y vence en 10 minutos.
+            </p>
+            <div className="mt-3 flex flex-wrap items-center gap-3">
+              <code className="break-all rounded bg-white px-3 py-2 font-mono text-sm text-stone-900">
+                {generatedRecoveryCode}
+              </code>
+              <button
+                type="button"
+                onClick={() => void copyRecoveryCode()}
+                className="inline-flex items-center gap-2 rounded-lg border border-emerald-300 bg-white px-3 py-2 text-sm font-medium text-emerald-900 hover:bg-emerald-100"
+              >
+                <Copy size={16} />
+                Copiar código
+              </button>
+            </div>
           </div>
         )}
       </section>

@@ -3,27 +3,16 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useMutation, useQuery } from "convex/react";
 import { api } from "../../../../convex/_generated/api";
-import { ArrowLeft, Save } from "lucide-react";
+import { ArrowLeft, Plus, Save, Trash2 } from "lucide-react";
 import Link from "next/link";
 import type { Id } from "../../../../convex/_generated/dataModel";
+import { CIUDADES_POR_DEPARTAMENTO } from "@convex/bolivia_locations";
+import {
+  convertirTarifasServicio,
+  crearTarifasSugeridas,
+  type ServiceFareDraft,
+} from "@/lib/service-fares";
 
-/* =========================================================
-   Ciudades disponibles para origen y destino.
-   ========================================================= */
-const CIUDADES_POR_DEPARTAMENTO = [
-  { departamento: "Chuquisaca", ciudades: ["Sucre", "Monteagudo"] },
-  { departamento: "La Paz", ciudades: ["La Paz", "El Alto", "Copacabana"] },
-  { departamento: "Cochabamba", ciudades: ["Cochabamba", "Quillacollo"] },
-  { departamento: "Oruro", ciudades: ["Oruro"] },
-  { departamento: "Potosí", ciudades: ["Potosí", "Uyuni", "Tupiza", "Villazón"] },
-  { departamento: "Tarija", ciudades: ["Tarija", "Yacuiba", "Bermejo"] },
-  {
-    departamento: "Santa Cruz",
-    ciudades: ["Santa Cruz de la Sierra", "Montero"],
-  },
-  { departamento: "Beni", ciudades: ["Trinidad", "Riberalta"] },
-  { departamento: "Pando", ciudades: ["Cobija"] },
-];
 const FECHA_HOY_POTOSI = new Intl.DateTimeFormat("en-CA", {
   timeZone: "America/La_Paz",
 }).format(new Date());
@@ -44,7 +33,7 @@ export default function NuevoViajePage() {
   const [vehiculoId, setVehiculoId] = useState<Id<"vehiculos"> | "">("");
   const [origen, setOrigen] = useState("Potosí · Potosí");
   const [destino, setDestino] = useState("");
-  const [precioPasaje, setPrecioPasaje] = useState("");
+  const [tarifasServicio, setTarifasServicio] = useState<ServiceFareDraft[]>([]);
   const [fecha, setFecha] = useState("");
   const [horaSalida, setHoraSalida] = useState("");
   const [error, setError] = useState("");
@@ -59,34 +48,41 @@ export default function NuevoViajePage() {
       !vehiculoId ||
       !origen ||
       !destino ||
-      !precioPasaje ||
       !fecha ||
       !horaSalida
     ) {
       setError("Completa todos los campos obligatorios.");
       return;
     }
-    if (!Number.isFinite(Number(precioPasaje)) || Number(precioPasaje) <= 0) {
-      setError("El precio por pasaje debe ser mayor que cero.");
-      return;
-    }
-
     if (origen === destino) {
       setError("El origen y el destino deben ser diferentes.");
       return;
     }
 
-    const busSeleccionado = vehiculos.find((bus: any) => bus._id === vehiculoId);
+    const busSeleccionado = vehiculos.find((bus) => bus._id === vehiculoId);
     const capacidadBus = busSeleccionado?.capacidad;
     if (
       !busSeleccionado ||
       typeof capacidadBus !== "number" ||
       !Number.isInteger(capacidadBus) ||
-      capacidadBus < 1
+      capacidadBus < 2
     ) {
       setError("Registra la capacidad de asientos del bus antes de programar la salida.");
       return;
     }
+    const tarifasNormalizadas = convertirTarifasServicio(tarifasServicio);
+    if (
+      tarifasNormalizadas.length === 0 ||
+      tarifasNormalizadas.some(
+        (tarifa) => !tarifa.nombre || !Number.isFinite(tarifa.precio) || tarifa.precio <= 0,
+      )
+    ) {
+      setError("Completa el nombre y la tarifa de cada clase de servicio.");
+      return;
+    }
+    const precioMinimo = Math.min(
+      ...tarifasNormalizadas.map((tarifa) => tarifa.precio),
+    );
 
     if (Date.parse(`${fecha}T${horaSalida}:00-04:00`) <= Date.now()) {
       setError("La fecha y hora de salida deben ser futuras.");
@@ -99,13 +95,16 @@ export default function NuevoViajePage() {
         vehiculoId: vehiculoId as Id<"vehiculos">,
         origen,
         destino,
-        precioPasaje: Number(precioPasaje),
+        precioPasaje: precioMinimo,
+        tarifasServicio: tarifasNormalizadas,
         fecha,
         horaSalida,
       });
       router.push("/viajes");
-    } catch (err: any) {
-      setError(err.message || "Error al guardar el viaje.");
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Error al guardar el viaje.",
+      );
     }
   };
 
@@ -146,8 +145,8 @@ export default function NuevoViajePage() {
               >
                 <option value="">Seleccionar conductor</option>
                 {choferes
-                  .filter((chofer: any) => chofer.estado === "ACTIVO")
-                  .map((chofer: any) => (
+                  .filter((chofer) => chofer.estado === "ACTIVO")
+                  .map((chofer) => (
                     <option key={chofer._id} value={chofer._id}>
                       {chofer.nombre} {chofer.apellido}
                     </option>
@@ -160,20 +159,36 @@ export default function NuevoViajePage() {
               <label className="text-sm mb-1 block text-stone-700">Bus *</label>
               <select
                 value={vehiculoId}
-                onChange={(e) => setVehiculoId(e.target.value as Id<"vehiculos">)}
+                onChange={(event) => {
+                  const nextVehiculoId = event.target.value as Id<"vehiculos">;
+                  const bus = vehiculos.find(
+                    (item) => item._id === nextVehiculoId,
+                  );
+                  setVehiculoId(nextVehiculoId);
+                  setTarifasServicio(
+                    bus?.capacidad
+                      ? crearTarifasSugeridas(
+                          bus.capacidad,
+                          bus.tipoVehiculoNombre,
+                          bus.asientosPiso1,
+                        )
+                      : [],
+                  );
+                }}
                 className="w-full px-4 py-2 rounded-lg border border-stone-300 bg-white text-stone-900 focus:outline-none focus:ring-2 focus:ring-red-600"
               >
                 <option value="">Seleccionar bus operativo</option>
                 {vehiculos
                   .filter(
-                    (bus: any) =>
+                    (bus) =>
                       bus.estado === "OPERATIVO" &&
+                      typeof bus.capacidad === "number" &&
                       Number.isInteger(bus.capacidad) &&
-                      bus.capacidad > 0
+                      bus.capacidad > 1
                   )
-                  .map((v: any) => (
+                  .map((v) => (
                     <option key={v._id} value={v._id}>
-                      {v.nombre} · {v.capacidad} asientos
+                      {v.nombre} · {v.tipoVehiculoNombre} · {v.capacidad} asientos
                       {v.patente ? ` · ${v.patente}` : ""}
                     </option>
                   ))}
@@ -247,22 +262,139 @@ export default function NuevoViajePage() {
             </div>
           </div>
 
-          {/* PRECIO FIJO */}
+          {/* TARIFAS POR CLASE */}
           <div>
-            <label className="text-sm mb-1 block text-stone-700">Precio base por pasaje (Bs) *</label>
-            <input
-              type="number"
-              value={precioPasaje}
-              onChange={(e) => setPrecioPasaje(e.target.value)}
-              min="0.01"
-              step="0.01"
-              inputMode="decimal"
-              placeholder="Ej.: 50.00"
-              className="w-full px-4 py-2 rounded-lg border border-stone-300 bg-white text-stone-900 focus:outline-none focus:ring-2 focus:ring-red-600"
-              required
-            />
-            <p className="mt-1 text-xs text-stone-500">
-              Se cobra el mismo precio por cada asiento de esta salida, sin cálculo por kilómetro.
+            <div className="mb-2 flex items-center justify-between gap-3">
+              <div>
+                <h2 className="text-sm font-semibold text-stone-800">
+                  Clases y precios por asiento *
+                </h2>
+                <p className="text-xs text-stone-500">
+                  Cada rango debe cubrir los asientos del bus sin cruzarse ni dejar espacios.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() =>
+                  setTarifasServicio((current) => [
+                    ...current,
+                    {
+                      nombre: "",
+                      asientoDesde: "",
+                      asientoHasta: "",
+                      precio: "",
+                    },
+                  ])
+                }
+                className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-stone-300 px-3 py-2 text-xs font-semibold text-stone-700 hover:bg-stone-50"
+              >
+                <Plus size={15} /> Añadir clase
+              </button>
+            </div>
+            <div className="space-y-3">
+              {tarifasServicio.map((tarifa, index) => (
+                <div
+                  key={`${index}-${tarifa.nombre}`}
+                  className="grid gap-3 rounded-xl border border-stone-200 bg-stone-50 p-3 sm:grid-cols-[1.2fr_0.8fr_0.8fr_1fr_auto]"
+                >
+                  <label className="text-xs font-medium text-stone-600">
+                    Servicio
+                    <input
+                      value={tarifa.nombre}
+                      onChange={(event) =>
+                        setTarifasServicio((current) =>
+                          current.map((item, itemIndex) =>
+                            itemIndex === index
+                              ? { ...item, nombre: event.target.value }
+                              : item,
+                          ),
+                        )
+                      }
+                      placeholder="Cama"
+                      maxLength={40}
+                      className="mt-1 w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm text-stone-900"
+                      required
+                    />
+                  </label>
+                  <label className="text-xs font-medium text-stone-600">
+                    Desde asiento
+                    <input
+                      type="number"
+                      value={tarifa.asientoDesde}
+                      onChange={(event) =>
+                        setTarifasServicio((current) =>
+                          current.map((item, itemIndex) =>
+                            itemIndex === index
+                              ? { ...item, asientoDesde: event.target.value }
+                              : item,
+                          ),
+                        )
+                      }
+                      min="1"
+                      step="1"
+                      className="mt-1 w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm text-stone-900"
+                      required
+                    />
+                  </label>
+                  <label className="text-xs font-medium text-stone-600">
+                    Hasta asiento
+                    <input
+                      type="number"
+                      value={tarifa.asientoHasta}
+                      onChange={(event) =>
+                        setTarifasServicio((current) =>
+                          current.map((item, itemIndex) =>
+                            itemIndex === index
+                              ? { ...item, asientoHasta: event.target.value }
+                              : item,
+                          ),
+                        )
+                      }
+                      min="1"
+                      step="1"
+                      className="mt-1 w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm text-stone-900"
+                      required
+                    />
+                  </label>
+                  <label className="text-xs font-medium text-stone-600">
+                    Precio final (Bs, IVA incluido)
+                    <input
+                      type="number"
+                      value={tarifa.precio}
+                      onChange={(event) =>
+                        setTarifasServicio((current) =>
+                          current.map((item, itemIndex) =>
+                            itemIndex === index
+                              ? { ...item, precio: event.target.value }
+                              : item,
+                          ),
+                        )
+                      }
+                      min="0.01"
+                      step="0.01"
+                      inputMode="decimal"
+                      placeholder="Ej.: 250"
+                      className="mt-1 w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm text-stone-900"
+                      required
+                    />
+                  </label>
+                  <button
+                    type="button"
+                    aria-label={`Eliminar clase ${tarifa.nombre || index + 1}`}
+                    onClick={() =>
+                      setTarifasServicio((current) =>
+                        current.filter((_, itemIndex) => itemIndex !== index),
+                      )
+                    }
+                    className="self-end rounded-lg border border-stone-300 p-2 text-stone-600 hover:bg-white"
+                  >
+                    <Trash2 size={16} />
+                  </button>
+                </div>
+              ))}
+            </div>
+            <p className="mt-2 text-xs text-stone-500">
+              El precio más bajo se muestra como “Desde”. El precio por asiento ya incluye IVA; no se suma otro IVA ni comisión.
             </p>
           </div>
 

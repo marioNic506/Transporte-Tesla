@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { useQuery } from "convex/react";
 import { api } from "../../../convex/_generated/api";
+import type { LucideIcon } from "lucide-react";
 import {
   Search,
   MoreVertical,
@@ -27,7 +28,7 @@ export default function ContratosPage() {
       minimumFractionDigits: 2,
     }).format(n);
 
-  const formatDate = (date: string) => {
+  const formatDate = (date?: string) => {
     if (!date) return "—";
     const d = new Date(date);
     return d.toLocaleDateString("es-BO");
@@ -118,13 +119,13 @@ export default function ContratosPage() {
               {contratos.length > 0 ? (
                 contratos
                   .filter(
-                    (c: any) =>
+                    (c) =>
                       c.clienteNombre
                         ?.toLowerCase()
                         .includes(busqueda.toLowerCase()) ||
                       c.tipo?.toLowerCase().includes(busqueda.toLowerCase())
                   )
-                  .map((c: any) => (
+                  .map((c) => (
                     <tr key={c._id} className="border-t border-[#e7e5e4] hover:bg-[#fef2f2] transition">
                       <td className="p-3 text-[#44403c]">{c.clienteNombre}</td>
                       <td className="p-3 text-[#44403c]">{c.tipo}</td>
@@ -167,7 +168,21 @@ export default function ContratosPage() {
 
 /* ---------- COMPONENTES AUXILIARES ---------- */
 
-function KpiCard({ icon: Icon, color, label, value, subtitle, trend }: any) {
+function KpiCard({
+  icon: Icon,
+  color,
+  label,
+  value,
+  subtitle,
+  trend,
+}: {
+  icon: LucideIcon;
+  color: string;
+  label: string;
+  value: number;
+  subtitle: string;
+  trend: "up" | "down";
+}) {
   const TrendIcon =
     trend === "up" ? (
       <ArrowUpRight className="text-green-400" size={18} />

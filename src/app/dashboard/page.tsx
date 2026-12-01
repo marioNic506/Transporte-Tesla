@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "convex/react";
 import { api } from "@convex/_generated/api";
 import {
@@ -24,23 +24,58 @@ import Link from "next/link";
 
 /* 🎨 Paletas */
 const COLORS = [
-  "#0f766e",
-  "#2563eb",
-  "#d97706",
-  "#c62828",
-  "#7c3aed",
-  "#0891b2",
-  "#65a30d",
-  "#be123c",
+  "#2dd4bf",
+  "#60a5fa",
+  "#fbbf24",
+  "#fb7185",
+  "#c4b5fd",
+  "#22d3ee",
+  "#bef264",
+  "#f472b6",
 ];
 const GASTOS_COLORS = [
-  "#dc2626",
-  "#d97706",
-  "#2563eb",
-  "#0f766e",
-  "#7c3aed",
-  "#64748b",
+  "#fb7185",
+  "#fbbf24",
+  "#60a5fa",
+  "#2dd4bf",
+  "#c4b5fd",
+  "#cbd5e1",
 ];
+
+type ReportePeriodo = "dia" | "semana" | "mes" | "trimestre" | "personalizado";
+type TipoRelacion = "Venta" | "Orden de compra" | "Factura proveedor" | "Comprobante proveedor";
+type RelacionOperativa = {
+  id: string;
+  fecha: string;
+  tipo: TipoRelacion;
+  documento: string;
+  externos: string[];
+  internos: string[];
+  detalles: string[];
+  estado: string;
+  monto: number;
+  moneda: string;
+};
+
+function fechaEnBolivia(valor: string | number | undefined): string {
+  if (valor === undefined || valor === "") return "";
+  if (typeof valor === "string" && /^\d{4}-\d{2}-\d{2}$/.test(valor)) return valor;
+  const fecha = new Date(valor);
+  if (Number.isNaN(fecha.getTime())) return "";
+  const partes = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/La_Paz",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(fecha);
+  const parte = (tipo: string) => partes.find((item) => item.type === tipo)?.value ?? "";
+  return `${parte("year")}-${parte("month")}-${parte("day")}`;
+}
+
+function moverFecha(fecha: string, dias: number): string {
+  const [anio, mes, dia] = fecha.split("-").map(Number);
+  return new Date(Date.UTC(anio, mes - 1, dia + dias)).toISOString().slice(0, 10);
+}
 
 /* ===========================================
    🔹 DASHBOARD PAGE DINÁMICO
@@ -48,6 +83,12 @@ const GASTOS_COLORS = [
 export default function DashboardPage() {
   const exportRef = useRef<HTMLDivElement>(null);
   const [exportando, setExportando] = useState(false);
+  const [periodoRelaciones, setPeriodoRelaciones] = useState<ReportePeriodo>("mes");
+  const [desdePersonalizado, setDesdePersonalizado] = useState(() => fechaEnBolivia(Date.now()));
+  const [hastaPersonalizado, setHastaPersonalizado] = useState(() => fechaEnBolivia(Date.now()));
+  const [tipoRelacionSeleccionado, setTipoRelacionSeleccionado] = useState("todos");
+  const [busquedaRelaciones, setBusquedaRelaciones] = useState("");
+  const [paginaRelaciones, setPaginaRelaciones] = useState(0);
   // 🔹 Selector de período (semana | mes | trimestre)
   const [periodo, setPeriodo] = useState<"semana" | "mes" | "trimestre">("mes");
   // 🔹 Selectores por gráfico
@@ -59,17 +100,235 @@ export default function DashboardPage() {
   const [periodoHeatmap, setPeriodoHeatmap] = useState<"semana" | "mes" | "trimestre">("mes");
 
   // 🔹 Consultas reales desde Convex
-  const vehiculos = useQuery(api.vehiculos.listar, {}) ?? [];
-  const facturas = useQuery(api.facturas_ventas.listarConCliente, {}) ?? [];
+  const vehiculosQuery = useQuery(api.vehiculos.listar, {});
+  const vehiculos = useMemo(() => vehiculosQuery ?? [], [vehiculosQuery]);
+  const facturasQuery = useQuery(api.facturas_ventas.listarConCliente, {});
+  const facturas = useMemo(() => facturasQuery ?? [], [facturasQuery]);
   const facturasReales = useMemo(
-    () => facturas.filter((factura: any) => factura.estado !== "PAGADA_SIMULADA"),
+    () => facturas.filter((factura) => factura.estado !== "PAGADA_SIMULADA"),
     [facturas]
   );
-  const comprobantes = useQuery(api.comprobantes_prov.listar, {}) ?? [];
-  const viajes = useQuery(api.viajes.listarConNombres, {}) ?? [];
-  const choferes = useQuery(api.choferes.listar, {}) ?? [];
-  const clientes = useQuery(api.clientes_ventas.listar, {}) ?? [];
-  const proveedores = useQuery(api.proveedores.listar, {}) ?? [];
+  const comprobantesQuery = useQuery(api.comprobantes_prov.listar, {});
+  const comprobantes = useMemo(() => comprobantesQuery ?? [], [comprobantesQuery]);
+  const viajesQuery = useQuery(api.viajes.listarConNombres, {});
+  const viajes = useMemo(() => viajesQuery ?? [], [viajesQuery]);
+  const ordenesCompraQuery = useQuery(api.ordenesCompra.listarConNombres, {});
+  const ordenesCompra = useMemo(() => ordenesCompraQuery ?? [], [ordenesCompraQuery]);
+  const facturasProveedorQuery = useQuery(api.facturas_prov.listar, {});
+  const facturasProveedor = useMemo(() => facturasProveedorQuery ?? [], [facturasProveedorQuery]);
+  type ViajeDashboard = (typeof viajes)[number] & {
+    chofer_id?: string;
+    chofer_nombre?: string;
+    chofer?: { id?: string; nombreCompleto?: string; nombre?: string };
+    vehiculo_id?: string;
+    vehiculo?: { id?: string };
+  };
+  type FacturaDashboard = (typeof facturasReales)[number] & {
+    clienteNombre?: string;
+    cliente_nombre?: string;
+    clienteDenominacion?: string;
+    clienteFantasia?: string;
+    cliente?: {
+      nombreCompleto?: string;
+      razonSocial?: string;
+      nombre?: string;
+      denominacion?: string;
+      fantasia?: string;
+    };
+  };
+  type VehiculoDashboard = (typeof vehiculos)[number] & {
+    id?: string;
+    alias?: string;
+  };
+
+  const rangoRelaciones = useMemo(() => {
+    const hoy = fechaEnBolivia(Date.now());
+    const fechaActual = new Date(`${hoy}T12:00:00Z`);
+    let desde = hoy;
+    let hasta = hoy;
+
+    if (periodoRelaciones === "semana") {
+      const diaSemana = fechaActual.getUTCDay() || 7;
+      desde = moverFecha(hoy, -(diaSemana - 1));
+    } else if (periodoRelaciones === "mes") {
+      desde = `${hoy.slice(0, 7)}-01`;
+    } else if (periodoRelaciones === "trimestre") {
+      desde = new Date(
+        Date.UTC(fechaActual.getUTCFullYear(), fechaActual.getUTCMonth() - 2, 1)
+      ).toISOString().slice(0, 10);
+    } else if (periodoRelaciones === "personalizado") {
+      desde = desdePersonalizado;
+      hasta = hastaPersonalizado;
+    }
+
+    return { desde, hasta, valido: Boolean(desde && hasta && desde <= hasta) };
+  }, [periodoRelaciones, desdePersonalizado, hastaPersonalizado]);
+
+  const filasRelaciones = useMemo<RelacionOperativa[]>(() => {
+    if (!rangoRelaciones.valido) return [];
+    const dentroDelRango = (valor: string | number | undefined) => {
+      const dia = fechaEnBolivia(valor);
+      return dia >= rangoRelaciones.desde && dia <= rangoRelaciones.hasta;
+    };
+    const viajesPorId = new Map(viajes.map((viaje) => [String(viaje._id), viaje]));
+    const ordenesPorId = new Map(ordenesCompra.map((orden) => [String(orden._id), orden]));
+    const filas: RelacionOperativa[] = [];
+
+    for (const factura of facturas) {
+      if (!dentroDelRango(factura.fecha || factura.creadoEn)) continue;
+      const itemsRelacionados = factura.items.map((item) => {
+        const viaje = viajesPorId.get(String(item.viajeId));
+        const nombrePasajero = item.pasajeroNombre?.trim() || "Pasajero no registrado";
+        const parentesco = item.pasajeroParentesco?.trim();
+        const ruta = viaje
+          ? `${viaje.origen || "Origen no registrado"} → ${viaje.destino || "Destino no registrado"}`
+          : item.descripcion || "Viaje no disponible";
+        return {
+          nombrePasajero,
+          chofer: viaje?.choferNombre || "",
+          detalle: [
+            `${nombrePasajero}${parentesco ? ` · ${parentesco}` : ""}${item.asiento ? ` · asiento ${item.asiento}` : ""}`,
+            ruta,
+            viaje?.choferNombre ? `Chofer: ${viaje.choferNombre}` : "Chofer no registrado",
+            viaje?.vehiculoNombre ? `Bus: ${viaje.vehiculoNombre}` : "Bus no registrado",
+          ].join(" · "),
+        };
+      });
+      const choferesRelacionados = [...new Set(
+        itemsRelacionados.map((item) => item.chofer).filter(Boolean)
+      )];
+      filas.push({
+        id: String(factura._id),
+        fecha: fechaEnBolivia(factura.fecha || factura.creadoEn),
+        tipo: "Venta",
+        documento: `Factura ${factura.numero || "sin número"}`,
+        externos: [
+          `Cliente: ${factura.clienteRazonSocial || "No identificado"}`,
+          ...[...new Set(itemsRelacionados.map((item) => item.nombrePasajero))].map(
+            (nombre) => `Pasajero: ${nombre}`
+          ),
+        ],
+        internos: [
+          `Vendedor: ${factura.vendedorNombre || "No registrado"}`,
+          ...choferesRelacionados.map((nombre) => `Chofer: ${nombre}`),
+        ],
+        detalles: itemsRelacionados.length
+          ? itemsRelacionados.map((item) => item.detalle)
+          : ["Sin detalle de viaje o pasajero"],
+        estado: factura.estado,
+        monto: factura.total,
+        moneda: "BOB",
+      });
+    }
+
+    for (const orden of ordenesCompra) {
+      if (!dentroDelRango(orden.fechaOrden)) continue;
+      filas.push({
+        id: String(orden._id),
+        fecha: fechaEnBolivia(orden.fechaOrden),
+        tipo: "Orden de compra",
+        documento: `Orden ${orden.numeroOrden}`,
+        externos: [`Proveedor: ${orden.proveedorNombre}`],
+        internos: ["Responsable: no registrado en la orden"],
+        detalles: [`Depósito: ${orden.depositoNombre}`, "Etapa de compra; no sumar como factura pagada"],
+        estado: orden.estado,
+        monto: orden.totalGeneral,
+        moneda: orden.moneda,
+      });
+    }
+
+    for (const factura of facturasProveedor) {
+      if (!dentroDelRango(factura.fechaEmision)) continue;
+      const ordenRelacionada = factura.ocId
+        ? ordenesPorId.get(String(factura.ocId))
+        : undefined;
+      filas.push({
+        id: String(factura._id),
+        fecha: fechaEnBolivia(factura.fechaEmision),
+        tipo: "Factura proveedor",
+        documento: `Factura ${factura.numeroProveedor}`,
+        externos: [`Proveedor: ${factura.proveedorNombre}`],
+        internos: ["Responsable: no registrado en la factura"],
+        detalles: [
+          ordenRelacionada
+            ? `Orden relacionada: ${ordenRelacionada.numeroOrden}`
+            : "Sin orden de compra relacionada",
+          `Saldo: ${new Intl.NumberFormat("es-BO", {
+            style: "currency",
+            currency: factura.moneda,
+          }).format(factura.saldo)}`,
+        ],
+        estado: factura.estado,
+        monto: factura.total,
+        moneda: factura.moneda,
+      });
+    }
+
+    for (const comprobante of comprobantes) {
+      if (!dentroDelRango(comprobante.fecha || comprobante.creadoEn)) continue;
+      filas.push({
+        id: String(comprobante._id),
+        fecha: fechaEnBolivia(comprobante.fecha || comprobante.creadoEn),
+        tipo: "Comprobante proveedor",
+        documento: `Comprobante ${comprobante.letra}-${comprobante.sucursal}-${comprobante.numero}`,
+        externos: [`Proveedor: ${comprobante.proveedorNombre || "No identificado"}`],
+        internos: ["Responsable: no registrado en el comprobante"],
+        detalles: ["Documento del flujo de comprobantes de proveedor"],
+        estado: comprobante.estado,
+        monto: comprobante.total,
+        moneda: "BOB",
+      });
+    }
+
+    return filas.sort((a, b) => b.fecha.localeCompare(a.fecha) || a.documento.localeCompare(b.documento));
+  }, [rangoRelaciones, facturas, viajes, ordenesCompra, facturasProveedor, comprobantes]);
+
+  const filasRelacionesFiltradas = useMemo(() => {
+    const busqueda = busquedaRelaciones.trim().toLocaleLowerCase("es");
+    return filasRelaciones.filter((fila) => {
+      if (tipoRelacionSeleccionado !== "todos" && fila.tipo !== tipoRelacionSeleccionado) {
+        return false;
+      }
+      if (!busqueda) return true;
+      return [
+        fila.fecha,
+        fila.tipo,
+        fila.documento,
+        fila.externos.join(" "),
+        fila.internos.join(" "),
+        fila.detalles.join(" "),
+        fila.estado,
+      ].join(" ").toLocaleLowerCase("es").includes(busqueda);
+    });
+  }, [filasRelaciones, tipoRelacionSeleccionado, busquedaRelaciones]);
+
+  const totalVentasRelaciones = filasRelaciones
+    .filter((fila) => fila.tipo === "Venta")
+    .reduce((total, fila) => total + fila.monto, 0);
+  const filasProveedorRelaciones = filasRelaciones.filter((fila) => fila.tipo !== "Venta").length;
+  const paginasRelaciones = Math.max(1, Math.ceil(filasRelacionesFiltradas.length / 20));
+  const paginaRelacionesActual = Math.min(paginaRelaciones, paginasRelaciones - 1);
+  const filasPaginaRelaciones = filasRelacionesFiltradas.slice(
+    paginaRelacionesActual * 20,
+    paginaRelacionesActual * 20 + 20
+  );
+  const reporteRelacionesCargando = [
+    facturasQuery,
+    comprobantesQuery,
+    viajesQuery,
+    ordenesCompraQuery,
+    facturasProveedorQuery,
+  ].some((resultado) => resultado === undefined);
+
+  useEffect(() => {
+    setPaginaRelaciones(0);
+  }, [
+    periodoRelaciones,
+    desdePersonalizado,
+    hastaPersonalizado,
+    tipoRelacionSeleccionado,
+    busquedaRelaciones,
+  ]);
 
   // Tooltips oscuros con contraste para las tarjetas del dashboard.
   const tooltipStyles = {
@@ -77,65 +336,6 @@ export default function DashboardPage() {
     labelStyle: { color: "#e7e5e4" },
     itemStyle: { color: "#f5f5f4" },
   } as const;
-
-  // — Helpers de exportación (sin html2canvas): rasteriza SVG a PNG y dibuja heatmap en canvas
-  const svgToPngDataUrl = async (svgRoot: SVGSVGElement, outWidth = 900): Promise<string> => {
-    // Asegurar xmlns y dimensiones usando viewBox si width/height faltan
-    const clone = svgRoot.cloneNode(true) as SVGSVGElement;
-    if (!clone.getAttribute('xmlns')) clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
-    const vb = clone.getAttribute('viewBox');
-    const vbParts = vb ? vb.split(/\s+/).map(Number) : [0,0,Number(clone.getAttribute('width')||0), Number(clone.getAttribute('height')||0)];
-    const vbW = vbParts[2] || 1200;
-    const vbH = vbParts[3] || 600;
-    let svgW = Number(clone.getAttribute('width')) || vbW;
-    let svgH = Number(clone.getAttribute('height')) || vbH;
-    const ratio = svgW ? outWidth / svgW : 1;
-    const xml = new XMLSerializer().serializeToString(clone);
-    const svg64 = typeof window.btoa === 'function' ? window.btoa(unescape(encodeURIComponent(xml))) : '';
-    const imgSrc = `data:image/svg+xml;base64,${svg64}`;
-    const img = new Image();
-    img.src = imgSrc;
-    await new Promise((res) => (img.onload = () => res(null)));
-    const canvas = document.createElement('canvas');
-    canvas.width = outWidth;
-    canvas.height = Math.max(1, Math.round((svgH || img.height || 1) * ratio));
-    const ctx = canvas.getContext('2d')!;
-    ctx.fillStyle = '#111f24';
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-    return canvas.toDataURL('image/png');
-  };
-
-  const heatmapToPngDataUrl = (): string => {
-    const cell = 20; // px
-    const padL = 40; // espacio para etiquetas
-    const padT = 20;
-    const cols = 24, rows = 7;
-    const w = padL + cols * cell;
-    const h = padT + rows * cell;
-    const canvas = document.createElement('canvas');
-    canvas.width = w; canvas.height = h;
-    const ctx = canvas.getContext('2d')!;
-    ctx.fillStyle = '#111f24'; ctx.fillRect(0,0,w,h);
-    // etiquetas horas
-    ctx.fillStyle = '#a3a3a3'; ctx.font = '10px Arial'; ctx.textAlign = 'center';
-    for (let c=0;c<cols;c++) ctx.fillText(String(c), padL + c*cell + cell/2, 12);
-    // etiquetas días
-    const days = ['Lun','Mar','Mié','Jue','Vie','Sáb','Dom'];
-    ctx.textAlign = 'right';
-    days.forEach((d,r)=> ctx.fillText(d, padL-6, padT + r*cell + cell*0.65));
-    // celdas
-    for (let r=0;r<rows;r++){
-      for (let c=0;c<cols;c++){
-        const v = heatmapUtilizacion.matrix[r][c];
-        const pct = v / (heatmapUtilizacion.max || 1);
-        const alpha = 0.1 + pct*0.9;
-        ctx.fillStyle = `rgba(0,184,169,${alpha})`;
-        ctx.fillRect(padL + c*cell, padT + r*cell, cell-1, cell-1);
-      }
-    }
-    return canvas.toDataURL('image/png');
-  };
 
   const exportarPdf = async () => {
     setExportando(true);
@@ -148,7 +348,7 @@ export default function DashboardPage() {
       const rIngresos = rango(periodoIngresosCliente);
       const rHeatmap = rango(periodoHeatmap);
 
-      const inRange = (d: any, from: Date, to: Date) => {
+      const inRange = (d: string | number, from: Date, to: Date) => {
         const x = new Date(d);
         return x >= from && x < to;
       };
@@ -160,11 +360,11 @@ export default function DashboardPage() {
         while (cursor < rBalance.to) {
           const key = cursor.toLocaleDateString('es-BO');
           const ingresos = facturasReales
-            .filter((f: any) => f?.creadoEn && inRange(f.creadoEn, rBalance.from, rBalance.to) && new Date(f.creadoEn).toLocaleDateString('es-BO') === key)
-            .reduce((a: number, b: any) => a + (b.total || 0), 0);
+            .filter((f) => f?.creadoEn && inRange(f.creadoEn, rBalance.from, rBalance.to) && new Date(f.creadoEn).toLocaleDateString('es-BO') === key)
+            .reduce((a: number, b) => a + (b.total || 0), 0);
           const egresos = comprobantes
-            .filter((c: any) => c?.creadoEn && inRange(c.creadoEn, rBalance.from, rBalance.to) && c.estado === 'PAGADO' && new Date(c.creadoEn).toLocaleDateString('es-BO') === key)
-            .reduce((a: number, b: any) => a + (b.total || 0), 0);
+            .filter((c) => c?.creadoEn && inRange(c.creadoEn, rBalance.from, rBalance.to) && c.estado === 'PAGADO' && new Date(c.creadoEn).toLocaleDateString('es-BO') === key)
+            .reduce((a: number, b) => a + (b.total || 0), 0);
           balance.push({ fecha: key, ingresos, egresos, neto: ingresos - egresos });
           cursor.setDate(cursor.getDate() + 1);
         }
@@ -173,8 +373,8 @@ export default function DashboardPage() {
       // Gastos por tipo (según periodoGastos)
       const gastosMap: Record<string, number> = {};
       comprobantes
-        .filter((c: any) => c?.creadoEn && inRange(c.creadoEn, rGastos.from, rGastos.to) && c.estado === 'PAGADO')
-        .forEach((c: any) => {
+        .filter((c) => c?.creadoEn && inRange(c.creadoEn, rGastos.from, rGastos.to) && c.estado === 'PAGADO')
+        .forEach((c) => {
           const tipo = c.tipoComprobanteNombre || 'Otros';
           gastosMap[tipo] = (gastosMap[tipo] || 0) + (c.total || 0);
         });
@@ -185,8 +385,8 @@ export default function DashboardPage() {
       // Rutas (según periodoRutas)
       const rutasAgg: Record<string, number> = {};
       viajes
-        .filter((v: any) => v?.creadoEn && inRange(v.creadoEn, rRutas.from, rRutas.to))
-        .forEach((v: any) => {
+        .filter((v) => v?.creadoEn && inRange(v.creadoEn, rRutas.from, rRutas.to))
+        .forEach((v) => {
           const ruta = `${v.origen} - ${v.destino}`;
           rutasAgg[ruta] = (rutasAgg[ruta] || 0) + 1;
         });
@@ -197,10 +397,11 @@ export default function DashboardPage() {
       // Ranking (según periodoRankingChoferes)
       const rMap: Record<string, { nombre: string; viajes: number }> = {};
       viajes
-        .filter((v: any) => v?.creadoEn && inRange(v.creadoEn, rRanking.from, rRanking.to))
-        .forEach((v: any) => {
-          const id = String(v.choferId ?? v.chofer_id ?? v.chofer?.id ?? 's/n');
-          const nombre = v.choferNombre || v.chofer_nombre || v.chofer?.nombreCompleto || v.chofer?.nombre || `Chofer ${id.slice(-4)}`;
+        .filter((v) => v?.creadoEn && inRange(v.creadoEn, rRanking.from, rRanking.to))
+        .forEach((v) => {
+          const viaje = v as ViajeDashboard;
+          const id = String(viaje.choferId ?? viaje.chofer_id ?? viaje.chofer?.id ?? 's/n');
+          const nombre = viaje.choferNombre || viaje.chofer_nombre || viaje.chofer?.nombreCompleto || viaje.chofer?.nombre || `Chofer ${id.slice(-4)}`;
           if (!rMap[id]) rMap[id] = { nombre, viajes: 0 };
           rMap[id].viajes += 1;
         });
@@ -209,9 +410,10 @@ export default function DashboardPage() {
       // Ingresos por cliente (según periodoIngresosCliente)
       const icMap: Record<string, number> = {};
       facturasReales
-        .filter((f: any) => f?.creadoEn && inRange(f.creadoEn, rIngresos.from, rIngresos.to))
-        .forEach((f: any) => {
-          const nombre = f.clienteNombre || f.cliente?.nombreCompleto || f.cliente?.razonSocial || f.cliente?.nombre || 'No identificado';
+        .filter((f) => f?.creadoEn && inRange(f.creadoEn, rIngresos.from, rIngresos.to))
+        .forEach((f) => {
+          const factura = f as FacturaDashboard;
+          const nombre = factura.clienteNombre || factura.cliente?.nombreCompleto || factura.cliente?.razonSocial || factura.cliente?.nombre || 'No identificado';
           icMap[nombre] = (icMap[nombre] || 0) + (f.total || 0);
         });
       const ingresosCliente = Object.entries(icMap)
@@ -223,9 +425,10 @@ export default function DashboardPage() {
       if (vehiculoHeatmap) {
         const matrix: number[][] = Array.from({ length: 7 }, () => Array(24).fill(0));
         viajes
-          .filter((v: any) => v?.creadoEn && inRange(v.creadoEn, rHeatmap.from, rHeatmap.to))
-          .forEach((v: any) => {
-            const id = String(v.vehiculoId ?? v.vehiculo_id ?? v.vehiculo?.id ?? '');
+          .filter((v) => v?.creadoEn && inRange(v.creadoEn, rHeatmap.from, rHeatmap.to))
+          .forEach((v) => {
+            const viaje = v as ViajeDashboard;
+            const id = String(viaje.vehiculoId ?? viaje.vehiculo_id ?? viaje.vehiculo?.id ?? '');
             if (String(vehiculoHeatmap) !== id) return;
             const d = new Date(v.creadoEn);
             let dow = d.getDay();
@@ -282,52 +485,36 @@ export default function DashboardPage() {
   const { from: rangoFrom, to: rangoTo } = useMemo(() => rango(periodo), [periodo]);
 
   // — Helpers de filtrado por rango
-  const enRango = (d: any) => {
+  const enRango = useCallback((d: string | number) => {
     const fecha = new Date(d);
     return fecha >= rangoFrom && fecha < rangoTo;
-  };
+  }, [rangoFrom, rangoTo]);
 
   // — Colecciones filtradas por período
   const facturasRango = useMemo(
-    () => facturasReales.filter((f: any) => f?.creadoEn && enRango(f.creadoEn)),
-    [facturasReales, rangoFrom, rangoTo]
+    () => facturasReales.filter((f) => f?.creadoEn && enRango(f.creadoEn)),
+    [facturasReales, enRango]
   );
   const comprobantesRango = useMemo(
-    () => comprobantes.filter((c: any) => c?.creadoEn && enRango(c.creadoEn)),
-    [comprobantes, rangoFrom, rangoTo]
+    () => comprobantes.filter((c) => c?.creadoEn && enRango(c.creadoEn)),
+    [comprobantes, enRango]
   );
   const viajesRango = useMemo(
-    () => viajes.filter((v: any) => v?.creadoEn && enRango(v.creadoEn)),
-    [viajes, rangoFrom, rangoTo]
+    () => viajes.filter((v) => v?.creadoEn && enRango(v.creadoEn)),
+    [viajes, enRango]
   );
 
   // — Totales
-  const totalFacturado = facturasRango.reduce((a: number, f: any) => a + (f.total || 0), 0);
+  const totalFacturado = facturasRango.reduce((a: number, f) => a + (f.total || 0), 0);
   const totalEgresos = comprobantesRango
-    .filter((c: any) => c.estado === "PAGADO")
-    .reduce((a: number, c: any) => a + (c.total || 0), 0);
-  const totalPendiente = facturasRango
-    .filter((f: any) => f.estado === "PENDIENTE")
-    .reduce((a: number, f: any) => a + (f.total || 0), 0);
+    .filter((c) => c.estado === "PAGADO")
+    .reduce((a: number, c) => a + (c.total || 0), 0);
   const totalGanancia = totalFacturado - totalEgresos;
 
   const totalVehiculos = vehiculos.length;
   const totalViajes = viajes.length;
-  const totalChoferes = choferes.length;
-  const totalClientes = clientes.length;
-  const totalProveedores = proveedores.length;
-
-  // — Estado de flota
-  const estadoFlota = useMemo(() => {
-    const counts: Record<string, number> = {};
-    vehiculos.forEach((v: any) => {
-      counts[v.estado] = (counts[v.estado] || 0) + 1;
-    });
-    return Object.entries(counts).map(([estado, cantidad]) => ({ estado, cantidad }));
-  }, [vehiculos]);
-
   // — Tasa de utilización
-  const flotaOperativa = vehiculos.filter((v: any) => v.estado === "OPERATIVO").length || 0;
+  const flotaOperativa = vehiculos.filter((v) => v.estado === "OPERATIVO").length || 0;
   const tasaUtilizacion = totalVehiculos ? Math.round((flotaOperativa / totalVehiculos) * 100) : 0;
 
   // — Serie temporal (por día) de ingresos / egresos / neto según período (propio del gráfico)
@@ -355,12 +542,12 @@ export default function DashboardPage() {
       }
     };
     facturasReales
-      .filter((f: any) => f?.creadoEn && new Date(f.creadoEn) >= from && new Date(f.creadoEn) < to)
-      .forEach((f: any) => add(f.creadoEn, "ingresos", f.total || 0));
+      .filter((f) => f?.creadoEn && new Date(f.creadoEn) >= from && new Date(f.creadoEn) < to)
+      .forEach((f) => add(f.creadoEn, "ingresos", f.total || 0));
     comprobantes
-      .filter((c: any) => c?.creadoEn && new Date(c.creadoEn) >= from && new Date(c.creadoEn) < to)
-      .filter((c: any) => c.estado === "PAGADO")
-      .forEach((c: any) => add(c.creadoEn, "egresos", c.total || 0));
+      .filter((c) => c?.creadoEn && new Date(c.creadoEn) >= from && new Date(c.creadoEn) < to)
+      .filter((c) => c.estado === "PAGADO")
+      .forEach((c) => add(c.creadoEn, "egresos", c.total || 0));
 
     out.forEach((d) => (d.neto = d.ingresos - d.egresos));
     return out;
@@ -393,7 +580,7 @@ export default function DashboardPage() {
       min = min - step;
       max = max + step;
     }
-    let niceMin = Math.floor(min / step) * step;
+    const niceMin = Math.floor(min / step) * step;
     let niceMax = Math.ceil(max / step) * step;
     if (niceMin === niceMax) niceMax = niceMin + step;
     const ticks: number[] = [];
@@ -406,9 +593,9 @@ export default function DashboardPage() {
     const { from, to } = rango(periodoGastos);
     const agrupado: Record<string, number> = {};
     comprobantes
-      .filter((c: any) => c?.creadoEn && new Date(c.creadoEn) >= from && new Date(c.creadoEn) < to)
-      .filter((c: any) => c.estado === "PAGADO")
-      .forEach((c: any) => {
+      .filter((c) => c?.creadoEn && new Date(c.creadoEn) >= from && new Date(c.creadoEn) < to)
+      .filter((c) => c.estado === "PAGADO")
+      .forEach((c) => {
         const tipo = c.tipoComprobanteNombre || "Otros";
         agrupado[tipo] = (agrupado[tipo] || 0) + (c.total || 0);
       });
@@ -418,7 +605,7 @@ export default function DashboardPage() {
   // — Distribución de ingresos por cliente (periodo seleccionado)
   const ingresosPorCliente = useMemo(() => {
     const { from, to } = rango(periodoIngresosCliente);
-    const pickNombre = (f: any) => {
+    const pickNombre = (f: FacturaDashboard) => {
       const candidatos = [
         f.clienteNombre,
         f.cliente_nombre,
@@ -430,15 +617,17 @@ export default function DashboardPage() {
         f.cliente?.denominacion,
         f.cliente?.fantasia,
         f.cliente?.nombre,
-      ].filter((v: any) => typeof v === "string" && v.trim().length > 0);
+      ].filter(
+        (v): v is string => typeof v === "string" && v.trim().length > 0
+      );
       if (candidatos.length) return candidatos[0];
       if (f.clienteId) return `Cliente ${String(f.clienteId).slice(-4)}`;
       return "No identificado";
     };
     const map: Record<string, number> = {};
     facturasReales
-      .filter((f: any) => f?.creadoEn && new Date(f.creadoEn) >= from && new Date(f.creadoEn) < to)
-      .forEach((f: any) => {
+      .filter((f) => f?.creadoEn && new Date(f.creadoEn) >= from && new Date(f.creadoEn) < to)
+      .forEach((f) => {
       const nombre = pickNombre(f);
       const total = Number(f.total || 0);
       map[nombre] = (map[nombre] || 0) + total;
@@ -465,8 +654,8 @@ export default function DashboardPage() {
     const { from, to } = rango(periodoRutas);
     const agrupado: Record<string, number> = {};
     viajes
-      .filter((v: any) => v?.creadoEn && new Date(v.creadoEn) >= from && new Date(v.creadoEn) < to)
-      .forEach((v: any) => {
+      .filter((v) => v?.creadoEn && new Date(v.creadoEn) >= from && new Date(v.creadoEn) < to)
+      .forEach((v) => {
         const ruta = `${v.origen} - ${v.destino}`;
         agrupado[ruta] = (agrupado[ruta] || 0) + 1;
       });
@@ -480,11 +669,12 @@ export default function DashboardPage() {
     const { from, to } = rango(periodoRankingChoferes);
     const map: Record<string, { nombre: string; viajes: number }> = {};
     viajes
-      .filter((v: any) => v?.creadoEn && new Date(v.creadoEn) >= from && new Date(v.creadoEn) < to)
-      .forEach((v: any) => {
-      const id = String(v.choferId ?? v.chofer_id ?? v.chofer?.id ?? "s/n");
+      .filter((v) => v?.creadoEn && new Date(v.creadoEn) >= from && new Date(v.creadoEn) < to)
+      .forEach((v) => {
+      const viaje = v as ViajeDashboard;
+      const id = String(viaje.choferId ?? viaje.chofer_id ?? viaje.chofer?.id ?? "s/n");
       const nombre =
-        v.choferNombre || v.chofer_nombre || v.chofer?.nombreCompleto || v.chofer?.nombre || `Chofer ${id.slice(-4)}`;
+        viaje.choferNombre || viaje.chofer_nombre || viaje.chofer?.nombreCompleto || viaje.chofer?.nombre || `Chofer ${id.slice(-4)}`;
       if (!map[id]) map[id] = { nombre, viajes: 0 };
       map[id].viajes += 1;
     });
@@ -502,14 +692,15 @@ export default function DashboardPage() {
     const vehIdSel = vehiculoHeatmap ? String(vehiculoHeatmap) : "";
     const viajesFiltrados = vehIdSel
       ? viajes
-          .filter((v: any) => v?.creadoEn && new Date(v.creadoEn) >= from && new Date(v.creadoEn) < to)
-          .filter((v: any) => {
-          const id = String(v.vehiculoId ?? v.vehiculo_id ?? v.vehiculo?.id ?? "");
+          .filter((v) => v?.creadoEn && new Date(v.creadoEn) >= from && new Date(v.creadoEn) < to)
+          .filter((v) => {
+          const viaje = v as ViajeDashboard;
+          const id = String(viaje.vehiculoId ?? viaje.vehiculo_id ?? viaje.vehiculo?.id ?? "");
           return id === vehIdSel;
         })
       : [];
     const matrix: number[][] = Array.from({ length: 7 }, () => Array(24).fill(0));
-    viajesFiltrados.forEach((v: any) => {
+    viajesFiltrados.forEach((v) => {
       const d = new Date(v.creadoEn);
       // 0=domingo...6=sábado -> convertimos a 0=Lunes..6=Domingo
       let dow = d.getDay();
@@ -547,7 +738,7 @@ export default function DashboardPage() {
   const ultimosViajes = useMemo(
     () =>
       [...viajesRango]
-        .sort((a: any, b: any) => (b.creadoEn || 0) - (a.creadoEn || 0))
+        .sort((a, b) => (b.creadoEn || 0) - (a.creadoEn || 0))
         .slice(0, 5),
     [viajesRango]
   );
@@ -559,8 +750,8 @@ export default function DashboardPage() {
 
     // Vehículos fuera de servicio o en mantenimiento
     vehiculos
-      .filter((v: any) => v.estado && v.estado !== "OPERATIVO")
-      .forEach((v: any) =>
+      .filter((v) => v.estado && v.estado !== "OPERATIVO")
+      .forEach((v) =>
         out.push({
           descripcion: `Vehículo "${v.nombre}" en estado: ${v.estado}`,
           prioridad: v.estado === "MANTENIMIENTO" ? "MEDIA" : "ALTA",
@@ -570,8 +761,8 @@ export default function DashboardPage() {
 
     // Comprobantes proveedor vencidos (si 'fecha' < hoy y no pagado)
     comprobantes
-      .filter((c: any) => c.estado !== "PAGADO" && c.fecha && c.fecha < hoyIso)
-      .forEach((c: any) =>
+      .filter((c) => c.estado !== "PAGADO" && c.fecha && c.fecha < hoyIso)
+      .forEach((c) =>
         out.push({
           descripcion: `Comprobante prov. ${c.letra}-${c.sucursal}-${c.numero} vencido`,
           prioridad: "ALTA",
@@ -580,7 +771,7 @@ export default function DashboardPage() {
       );
 
     return out.slice(0, 5);
-  }, [vehiculos, comprobantes]);
+  }, [vehiculos, comprobantes, hoyIso]);
 
   /* ========================================================
      🧭 RENDERIZADO
@@ -594,7 +785,7 @@ export default function DashboardPage() {
           <button
             onClick={exportarPdf}
             disabled={exportando}
-            className="rounded-full bg-[#c62828] text-[#faf9f7] hover:bg-[#00d1c1] disabled:opacity-60 px-4 h-8 text-sm"
+            className="rounded-full bg-[#c62828] text-white hover:bg-[#9f1d1d] disabled:opacity-60 px-4 h-8 text-sm"
           >
             {exportando ? "Exportando…" : "Exportar PDF"}
           </button>
@@ -602,8 +793,10 @@ export default function DashboardPage() {
             <span className="text-sm text-stone-600">Período</span>
             <select
               value={periodo}
-              onChange={(e) => setPeriodo(e.target.value as any)}
-              className="bg-[#0f1c20] border border-[#184347] rounded-full px-3 h-8 text-sm text-stone-100 shadow-inner hover:border-[#20666c] focus:outline-none focus:ring-2 focus:ring-[#c62828]"
+              onChange={(e) =>
+                setPeriodo(e.target.value as "semana" | "mes" | "trimestre")
+              }
+              className="bg-[#0f1c20] border border-[#607780] rounded-full px-3 h-8 text-sm text-stone-100 shadow-inner hover:border-[#8aa2aa] focus:outline-none focus:ring-2 focus:ring-[#c62828]"
             >
               <option value="semana">Semana actual</option>
               <option value="mes">Mes actual</option>
@@ -634,15 +827,221 @@ export default function DashboardPage() {
         <KpiCard title="Tasa de utilización" value={`${tasaUtilizacion}%`} icon={<Truck />} />
       </div>
 
+      <Card className="bg-[#172a30] border border-[#425b64] rounded-2xl">
+        <CardHeader className="gap-4">
+          <div className="flex flex-col gap-1">
+            <CardTitle className="text-red-200 text-xl">Relaciones operativas y comerciales</CardTitle>
+            <p className="text-sm text-stone-200">
+              Consulta por periodo quién participó en cada venta, viaje, compra y documento de proveedor.
+            </p>
+            <p className="text-xs text-stone-300">
+              Órdenes y facturas de una misma compra se muestran como etapas separadas; sus montos no se consolidan para evitar duplicidades.
+            </p>
+          </div>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            <label className="flex flex-col gap-1 text-sm font-medium text-stone-100">
+              Periodo
+              <select
+                value={periodoRelaciones}
+                onChange={(event) => setPeriodoRelaciones(event.target.value as ReportePeriodo)}
+                className="h-10 rounded-lg border border-[#607780] bg-[#0f1c20] px-3 text-stone-100 focus:outline-none focus:ring-2 focus:ring-red-300"
+              >
+                <option value="dia">Hoy</option>
+                <option value="semana">Semana actual</option>
+                <option value="mes">Mes actual</option>
+                <option value="trimestre">Últimos 3 meses</option>
+                <option value="personalizado">Rango personalizado</option>
+              </select>
+            </label>
+            {periodoRelaciones === "personalizado" ? (
+              <>
+                <label className="flex flex-col gap-1 text-sm font-medium text-stone-100">
+                  Desde
+                  <input
+                    type="date"
+                    value={desdePersonalizado}
+                    onChange={(event) => setDesdePersonalizado(event.target.value)}
+                    className="h-10 rounded-lg border border-[#607780] bg-[#0f1c20] px-3 text-stone-100 focus:outline-none focus:ring-2 focus:ring-red-300"
+                  />
+                </label>
+                <label className="flex flex-col gap-1 text-sm font-medium text-stone-100">
+                  Hasta
+                  <input
+                    type="date"
+                    value={hastaPersonalizado}
+                    onChange={(event) => setHastaPersonalizado(event.target.value)}
+                    className="h-10 rounded-lg border border-[#607780] bg-[#0f1c20] px-3 text-stone-100 focus:outline-none focus:ring-2 focus:ring-red-300"
+                  />
+                </label>
+              </>
+            ) : null}
+            <label className="flex flex-col gap-1 text-sm font-medium text-stone-100">
+              Tipo de registro
+              <select
+                value={tipoRelacionSeleccionado}
+                onChange={(event) => setTipoRelacionSeleccionado(event.target.value)}
+                className="h-10 rounded-lg border border-[#607780] bg-[#0f1c20] px-3 text-stone-100 focus:outline-none focus:ring-2 focus:ring-red-300"
+              >
+                <option value="todos">Todos</option>
+                <option value="Venta">Ventas</option>
+                <option value="Orden de compra">Órdenes de compra</option>
+                <option value="Factura proveedor">Facturas de proveedor</option>
+                <option value="Comprobante proveedor">Comprobantes de proveedor</option>
+              </select>
+            </label>
+            <label className="flex flex-col gap-1 text-sm font-medium text-stone-100 sm:col-span-2 xl:col-span-4">
+              Buscar participante, documento, ruta o estado
+              <input
+                type="search"
+                value={busquedaRelaciones}
+                onChange={(event) => setBusquedaRelaciones(event.target.value)}
+                placeholder="Ej.: pasajero, vendedor, proveedor, ruta..."
+                className="h-10 rounded-lg border border-[#607780] bg-[#0f1c20] px-3 text-stone-100 placeholder:text-stone-400 focus:outline-none focus:ring-2 focus:ring-red-300"
+              />
+            </label>
+          </div>
+          <p className="text-sm font-medium text-stone-200">
+            Periodo aplicado: {rangoRelaciones.desde || "—"} al {rangoRelaciones.hasta || "—"}
+            {!rangoRelaciones.valido ? " · El rango de fechas no es válido." : ""}
+          </p>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <div className="rounded-xl border border-[#607780] bg-[#172a30] p-4">
+              <p className="text-sm text-stone-300">Facturas de venta</p>
+              <p className="mt-1 text-xl font-semibold text-white">
+                {filasRelaciones.filter((fila) => fila.tipo === "Venta").length}
+              </p>
+              <p className="mt-1 text-sm font-medium text-teal-200">
+                {new Intl.NumberFormat("es-BO", { style: "currency", currency: "BOB" }).format(totalVentasRelaciones)}
+              </p>
+            </div>
+            <div className="rounded-xl border border-[#607780] bg-[#172a30] p-4">
+              <p className="text-sm text-stone-300">Registros de compras y proveedores</p>
+              <p className="mt-1 text-xl font-semibold text-white">{filasProveedorRelaciones}</p>
+              <p className="mt-1 text-sm text-stone-200">Órdenes y documentos diferenciados por etapa</p>
+            </div>
+            <div className="rounded-xl border border-[#607780] bg-[#172a30] p-4">
+              <p className="text-sm text-stone-300">Registros en el periodo</p>
+              <p className="mt-1 text-xl font-semibold text-white">{filasRelaciones.length}</p>
+              <p className="mt-1 text-sm text-stone-200">Mostrando {filasRelacionesFiltradas.length} tras los filtros</p>
+            </div>
+          </div>
+
+          <div className="overflow-x-auto rounded-xl border border-[#425b64]">
+            <table className="w-full min-w-[1050px] border-collapse text-left text-sm">
+              <thead className="bg-[#263c43] text-stone-100">
+                <tr>
+                  <th scope="col" className="px-3 py-3">Fecha</th>
+                  <th scope="col" className="px-3 py-3">Tipo / documento</th>
+                  <th scope="col" className="px-3 py-3">Participantes externos</th>
+                  <th scope="col" className="px-3 py-3">Personal interno</th>
+                  <th scope="col" className="px-3 py-3">Relación / operación</th>
+                  <th scope="col" className="px-3 py-3">Estado</th>
+                  <th scope="col" className="px-3 py-3 text-right">Monto</th>
+                </tr>
+              </thead>
+              <tbody>
+                {reporteRelacionesCargando ? (
+                  <tr>
+                    <td colSpan={7} className="px-3 py-8 text-center text-stone-200">Cargando relaciones y documentos...</td>
+                  </tr>
+                ) : filasPaginaRelaciones.length ? (
+                  filasPaginaRelaciones.map((fila, indice) => (
+                    <tr
+                      key={`${fila.tipo}-${fila.id}`}
+                      className={`${indice % 2 === 0 ? "bg-[#14262c]" : "bg-[#192d34]"} border-t border-[#425b64] align-top text-stone-100`}
+                    >
+                      <td className="whitespace-nowrap px-3 py-3 font-medium">
+                        {fila.fecha
+                          ? new Date(`${fila.fecha}T12:00:00-04:00`).toLocaleDateString("es-BO", { timeZone: "America/La_Paz" })
+                          : "Fecha no registrada"}
+                      </td>
+                      <td className="px-3 py-3">
+                        <p className="font-semibold text-white">{fila.tipo}</p>
+                        <p className="mt-1 break-words text-stone-200">{fila.documento}</p>
+                      </td>
+                      <td className="px-3 py-3">
+                        {fila.externos.map((participante) => (
+                          <p key={participante} className="mb-1 last:mb-0">{participante}</p>
+                        ))}
+                      </td>
+                      <td className="px-3 py-3">
+                        {fila.internos.map((participante) => (
+                          <p key={participante} className="mb-1 last:mb-0">{participante}</p>
+                        ))}
+                      </td>
+                      <td className="max-w-sm px-3 py-3">
+                        {fila.detalles.map((detalle) => (
+                          <p key={detalle} className="mb-1 last:mb-0 text-stone-200">{detalle}</p>
+                        ))}
+                      </td>
+                      <td className="px-3 py-3">
+                        <span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${
+                          ["PAGADA", "PAGADO", "CERRADA"].includes(fila.estado)
+                            ? "bg-emerald-100 text-emerald-900"
+                            : ["ANULADA", "ANULADO", "CANCELADA"].includes(fila.estado)
+                              ? "bg-rose-100 text-rose-900"
+                              : "bg-amber-100 text-amber-950"
+                        }`}>
+                          {fila.estado}
+                        </span>
+                      </td>
+                      <td className="whitespace-nowrap px-3 py-3 text-right font-semibold text-white">
+                        {new Intl.NumberFormat("es-BO", {
+                          style: "currency",
+                          currency: fila.moneda,
+                        }).format(fila.monto)}
+                      </td>
+                    </tr>
+                  ))
+                ) : (
+                  <tr>
+                    <td colSpan={7} className="px-3 py-8 text-center text-stone-200">
+                      No hay registros para el periodo y los filtros seleccionados.
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+          <div className="flex items-center justify-between gap-3 text-sm text-stone-200">
+            <span>
+              Página {paginaRelacionesActual + 1} de {paginasRelaciones} · {filasRelacionesFiltradas.length} registros
+            </span>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => setPaginaRelaciones((pagina) => Math.max(0, pagina - 1))}
+                disabled={paginaRelacionesActual === 0}
+                className="rounded-lg border border-[#607780] px-3 py-2 font-medium text-white hover:bg-[#263c43] disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                Anterior
+              </button>
+              <button
+                type="button"
+                onClick={() => setPaginaRelaciones((pagina) => Math.min(paginasRelaciones - 1, pagina + 1))}
+                disabled={paginaRelacionesActual >= paginasRelaciones - 1}
+                className="rounded-lg border border-[#607780] px-3 py-2 font-medium text-white hover:bg-[#263c43] disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                Siguiente
+              </button>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+
       {/* Balance temporal (según período) */}
-      <Card className="bg-[#111f24] border border-[#0f2c2e] rounded-2xl">
+      <Card className="bg-[#172a30] border border-[#425b64] rounded-2xl">
         <CardHeader>
           <div className="flex items-center justify-between gap-3">
             <CardTitle className="text-red-300">Balance financiero</CardTitle>
             <select
               value={periodoBalance}
-              onChange={(e) => setPeriodoBalance(e.target.value as any)}
-              className="bg-[#0f1c20] border border-[#184347] rounded-full px-3 h-8 text-sm text-stone-100"
+              onChange={(e) =>
+                setPeriodoBalance(e.target.value as "semana" | "mes" | "trimestre")
+              }
+              className="bg-[#0f1c20] border border-[#607780] rounded-full px-3 h-8 text-sm text-stone-100 focus:outline-none focus:ring-2 focus:ring-red-300"
             >
               <option value="semana">Semana actual</option>
               <option value="mes">Mes actual</option>
@@ -680,12 +1079,12 @@ export default function DashboardPage() {
               <XAxis dataKey="fecha" stroke="#cbd5e1" />
               <YAxis
                 stroke="#cbd5e1"
-                domain={yDomainFixed as any}
-                ticks={yTicksFixed as any}
+                domain={yDomainFixed}
+                ticks={yTicksFixed}
                 allowDecimals={false}
                 width={90}
                 tickMargin={8}
-                tickFormatter={(v: any) =>
+                tickFormatter={(v) =>
                   `Bs ${Number(v).toLocaleString("es-BO", { maximumFractionDigits: 0 })}`
                 }
               />
@@ -693,7 +1092,7 @@ export default function DashboardPage() {
                 contentStyle={tooltipStyles.contentStyle}
                 labelStyle={tooltipStyles.labelStyle}
                 itemStyle={tooltipStyles.itemStyle}
-                formatter={(value: any) =>
+                formatter={(value) =>
                   Number(value).toLocaleString("es-BO", {
                     style: "currency",
                     currency: "BOB",
@@ -718,14 +1117,16 @@ export default function DashboardPage() {
       {/* Gastos y rutas */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* Distribución de gastos */}
-        <Card className="bg-[#111f24] border border-[#0f2c2e] rounded-2xl">
+        <Card className="bg-[#172a30] border border-[#425b64] rounded-2xl">
         <CardHeader>
           <div className="flex items-center justify-between gap-3">
             <CardTitle className="text-red-300">Distribución de gastos</CardTitle>
             <select
               value={periodoGastos}
-              onChange={(e) => setPeriodoGastos(e.target.value as any)}
-              className="bg-[#0f1c20] border border-[#184347] rounded-full px-3 h-8 text-sm text-stone-100"
+              onChange={(e) =>
+                setPeriodoGastos(e.target.value as "semana" | "mes" | "trimestre")
+              }
+              className="bg-[#0f1c20] border border-[#607780] rounded-full px-3 h-8 text-sm text-stone-100 focus:outline-none focus:ring-2 focus:ring-red-300"
             >
               <option value="semana">Semana actual</option>
               <option value="mes">Mes actual</option>
@@ -758,14 +1159,16 @@ export default function DashboardPage() {
         </Card>
 
         {/* Salidas por ruta */}
-        <Card className="bg-[#111f24] border border-[#0f2c2e] rounded-2xl">
+        <Card className="bg-[#172a30] border border-[#425b64] rounded-2xl">
         <CardHeader>
           <div className="flex items-center justify-between gap-3">
             <CardTitle className="text-red-300">Salidas por ruta</CardTitle>
             <select
               value={periodoRutas}
-              onChange={(e) => setPeriodoRutas(e.target.value as any)}
-              className="bg-[#0f1c20] border border-[#184347] rounded-full px-3 h-8 text-sm text-stone-100"
+              onChange={(e) =>
+                setPeriodoRutas(e.target.value as "semana" | "mes" | "trimestre")
+              }
+              className="bg-[#0f1c20] border border-[#607780] rounded-full px-3 h-8 text-sm text-stone-100 focus:outline-none focus:ring-2 focus:ring-red-300"
             >
               <option value="semana">Semana actual</option>
               <option value="mes">Mes actual</option>
@@ -792,14 +1195,16 @@ export default function DashboardPage() {
       </div>
 
       {/* Ranking de choferes */}
-      <Card className="bg-[#111f24] border border-[#0f2c2e] rounded-2xl">
+      <Card className="bg-[#172a30] border border-[#425b64] rounded-2xl">
         <CardHeader>
           <div className="flex items-center justify-between gap-3">
             <CardTitle className="text-red-300">Ranking de choferes</CardTitle>
             <select
               value={periodoRankingChoferes}
-              onChange={(e) => setPeriodoRankingChoferes(e.target.value as any)}
-              className="bg-[#0f1c20] border border-[#184347] rounded-full px-3 h-8 text-sm text-stone-100"
+              onChange={(e) =>
+                setPeriodoRankingChoferes(e.target.value as "semana" | "mes" | "trimestre")
+              }
+              className="bg-[#0f1c20] border border-[#607780] rounded-full px-3 h-8 text-sm text-stone-100 focus:outline-none focus:ring-2 focus:ring-red-300"
             >
               <option value="semana">Semana actual</option>
               <option value="mes">Mes actual</option>
@@ -817,7 +1222,7 @@ export default function DashboardPage() {
                 contentStyle={tooltipStyles.contentStyle}
                 labelStyle={tooltipStyles.labelStyle}
                 itemStyle={tooltipStyles.itemStyle}
-                formatter={(value: any) => Number(value)}
+                formatter={(value) => Number(value)}
               />
               <Bar dataKey="viajes" name="Viajes" fill="#2563eb" radius={6} />
             </BarChart>
@@ -826,15 +1231,17 @@ export default function DashboardPage() {
       </Card>
 
       {/* Heatmap de utilización */}
-      <Card className="bg-[#111f24] border border-[#0f2c2e] rounded-2xl">
+      <Card className="bg-[#172a30] border border-[#425b64] rounded-2xl">
         <CardHeader>
           <div className="flex items-center justify-between gap-3">
             <CardTitle className="text-red-300">Mapa de calor de vehículos</CardTitle>
             <div className="flex items-center gap-2">
               <select
                 value={periodoHeatmap}
-                onChange={(e) => setPeriodoHeatmap(e.target.value as any)}
-                className="bg-[#0f1c20] border border-[#184347] rounded-full px-3 h-8 text-sm text-stone-100"
+                onChange={(e) =>
+                  setPeriodoHeatmap(e.target.value as "semana" | "mes" | "trimestre")
+                }
+                className="bg-[#0f1c20] border border-[#607780] rounded-full px-3 h-8 text-sm text-stone-100 focus:outline-none focus:ring-2 focus:ring-red-300"
               >
                 <option value="semana">Semana actual</option>
                 <option value="mes">Mes actual</option>
@@ -844,14 +1251,23 @@ export default function DashboardPage() {
               <select
                 value={vehiculoHeatmap}
                 onChange={(e) => setVehiculoHeatmap(e.target.value)}
-                className="bg-[#0f1c20] border border-[#184347] rounded-full px-3 h-8 text-sm text-stone-100 shadow-inner hover:border-[#20666c] focus:outline-none focus:ring-2 focus:ring-[#c62828]"
+                className="bg-[#0f1c20] border border-[#607780] rounded-full px-3 h-8 text-sm text-stone-100 shadow-inner hover:border-[#8aa2aa] focus:outline-none focus:ring-2 focus:ring-[#c62828]"
               >
                 <option value="">Seleccionar…</option>
-                {vehiculos.map((v: any) => (
-                  <option key={String(v._id || v.id)} value={String(v._id || v.id)}>
-                    {v.nombre || v.patente || v.alias || `Vehículo ${String(v._id || v.id).slice(-4)}`}
-                  </option>
-                ))}
+                {vehiculos.map((v) => {
+                  const vehicle = v as VehiculoDashboard;
+                  return (
+                    <option
+                      key={String(vehicle._id || vehicle.id)}
+                      value={String(vehicle._id || vehicle.id)}
+                    >
+                      {vehicle.nombre ||
+                        vehicle.patente ||
+                        vehicle.alias ||
+                        `Vehículo ${String(vehicle._id || vehicle.id).slice(-4)}`}
+                    </option>
+                  );
+                })}
               </select>
             </div>
           </div>
@@ -945,14 +1361,16 @@ export default function DashboardPage() {
       </Card>
 
       {/* Distribución de ingresos por cliente */}
-      <Card className="bg-[#111f24] border border-[#0f2c2e] rounded-2xl">
+      <Card className="bg-[#172a30] border border-[#425b64] rounded-2xl">
         <CardHeader>
           <div className="flex items-center justify-between gap-3">
             <CardTitle className="text-red-300">Distribución de ingresos por cliente</CardTitle>
             <select
               value={periodoIngresosCliente}
-              onChange={(e) => setPeriodoIngresosCliente(e.target.value as any)}
-              className="bg-[#0f1c20] border border-[#184347] rounded-full px-3 h-8 text-sm text-stone-100"
+              onChange={(e) =>
+                setPeriodoIngresosCliente(e.target.value as "semana" | "mes" | "trimestre")
+              }
+              className="bg-[#0f1c20] border border-[#607780] rounded-full px-3 h-8 text-sm text-stone-100 focus:outline-none focus:ring-2 focus:ring-red-300"
             >
               <option value="semana">Semana actual</option>
               <option value="mes">Mes actual</option>
@@ -982,7 +1400,7 @@ export default function DashboardPage() {
                     contentStyle={tooltipStyles.contentStyle}
                     labelStyle={tooltipStyles.labelStyle}
                     itemStyle={tooltipStyles.itemStyle}
-                    formatter={(value: any, name: any) => [
+                    formatter={(value, name) => [
                       `Bs ${Number(value).toLocaleString("es-BO", { maximumFractionDigits: 0 })}`,
                       name,
                     ]}
@@ -1038,7 +1456,7 @@ export default function DashboardPage() {
       </Card>
 
       {/* Alertas */}
-      <Card className="bg-[#111f24] border border-[#0f2c2e] rounded-2xl">
+      <Card className="bg-[#172a30] border border-[#425b64] rounded-2xl">
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-red-300">
             <AlertTriangle className="text-yellow-400" /> Alertas operativas
@@ -1056,7 +1474,7 @@ export default function DashboardPage() {
               </thead>
               <tbody>
                 {alertasActivas.map((a, i) => (
-                  <tr key={i} className="border-b border-[#1a2b2e] hover:bg-[#0f2c2e]">
+                  <tr key={i} className="border-b border-[#425b64] hover:bg-[#263c43]">
                     <td>{a.descripcion}</td>
                     <td className={`${a.prioridad === "ALTA" ? "text-red-400" : a.prioridad === "MEDIA" ? "text-yellow-400" : "text-green-400" } font-semibold`}>
                       {a.prioridad}
@@ -1074,7 +1492,7 @@ export default function DashboardPage() {
 
       {/* Últimos viajes */}
       {/* Últimos viajes */}
-<Card className="bg-[#111f24] border border-[#0f2c2e] rounded-2xl shadow-lg">
+<Card className="bg-[#172a30] border border-[#425b64] rounded-2xl shadow-lg">
   <CardHeader className="flex flex-row items-center justify-between pb-3">
     <CardTitle className="text-red-300 flex items-center gap-2">
       <Truck className="w-5 h-5 text-red-300" />
@@ -1101,12 +1519,12 @@ export default function DashboardPage() {
           </tr>
         </thead>
         <tbody>
-          {ultimosViajes.map((v: any, i: number) => (
+          {ultimosViajes.map((v, i: number) => (
             <tr
               key={v._id}
               className={`${
                 i % 2 === 0 ? "bg-[#0f1c20]" : "bg-[#101e22]"
-              } hover:bg-gradient-to-r hover:from-[#0f2c2e] hover:to-[#113f3a] transition-colors`}
+              } hover:bg-gradient-to-r hover:from-[#263c43] hover:to-[#31535a] transition-colors`}
             >
               <td className="py-2 px-3 font-medium text-stone-100">
                 {v.clienteNombre}
@@ -1158,13 +1576,13 @@ function KpiCard({
   color?: "teal" | "red" | "green";
 }) {
   const styles = {
-    teal: { border: "#164e63", text: "#67e8f9", background: "#0c4a6e" },
-    red: { border: "#7f1d1d", text: "#fca5a5", background: "#450a0a" },
-    green: { border: "#14532d", text: "#86efac", background: "#052e16" },
+    teal: { border: "#0e7490", text: "#a5f3fc", background: "#164e63" },
+    red: { border: "#b91c1c", text: "#fecaca", background: "#7f1d1d" },
+    green: { border: "#16a34a", text: "#bbf7d0", background: "#166534" },
   }[color];
 
   return (
-    <Card className="bg-[#111f24] border rounded-2xl transition hover:scale-[1.02]" style={{ borderColor: styles.border }}>
+    <Card className="bg-[#172a30] border-2 rounded-2xl transition hover:scale-[1.02]" style={{ borderColor: styles.border }}>
       <CardContent className="flex justify-between items-center p-6">
         <div>
           <p className="text-sm text-stone-300">{title}</p>

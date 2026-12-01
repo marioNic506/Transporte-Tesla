@@ -31,7 +31,7 @@ export default function SelectCategoria({
   const canCreate =
     autoCreate &&
     q.trim().length > 1 &&
-    !resultados.some((r: any) => r.nombre.toLowerCase() === q.trim().toLowerCase());
+    !resultados.some((r) => r.nombre.toLowerCase() === q.trim().toLowerCase());
 
   return (
     <div className="flex flex-col flex-1 min-w-[220px]">
@@ -46,7 +46,7 @@ export default function SelectCategoria({
 
         {(q && (resultados.length > 0 || canCreate)) && (
           <div className="absolute z-20 mt-1 w-full max-h-64 overflow-auto rounded border border-neutral-700 bg-neutral-900 shadow">
-            {resultados.map((it: any) => (
+            {resultados.map((it) => (
               <button
                 key={it._id as string}
                 type="button"
@@ -65,7 +65,7 @@ export default function SelectCategoria({
                 type="button"
                 onClick={async () => {
                   const id = await crear({ nombre: q.trim() });
-                  onPick(q.trim(), id as unknown as string);
+                  onPick(q.trim(), id as string);
                 }}
                 className="w-full text-left px-3 py-2 hover:bg-neutral-800 text-indigo-300"
               >

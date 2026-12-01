@@ -152,7 +152,7 @@ export default function NuevoMovimientoPage() {
   // 🔹 helper para traer el ID del tipo de movimiento según ingreso/egreso
   function getTipoMovimientoId(tipo: "ingreso" | "egreso") {
     const encontrado = tiposMovimiento.find(
-      (x: any) => x.ingreso_egreso === tipo
+      (x) => x.ingreso_egreso === tipo
     );
     return encontrado?._id;
   }
@@ -175,7 +175,7 @@ export default function NuevoMovimientoPage() {
               }
             >
               <option value="">Seleccionar comprobante</option>
-              {tiposComprobante.map((tc: any) => (
+              {tiposComprobante.map((tc) => (
                 <option key={tc._id} value={tc._id}>
                   {tc.nombre}
                 </option>
@@ -194,7 +194,7 @@ export default function NuevoMovimientoPage() {
               }
             >
               <option value="">Seleccionar depósito</option>
-              {depositos.map((d: any) => (
+              {depositos.map((d) => (
                 <option key={d._id} value={d._id}>
                   {d.nombre}
                 </option>
@@ -243,8 +243,8 @@ export default function NuevoMovimientoPage() {
                 >
                   <option value="">Seleccionar depósito destino</option>
                   {depositos
-                    .filter((d: any) => d._id !== form.depositoOrigen)
-                    .map((d: any) => (
+                    .filter((d) => d._id !== form.depositoOrigen)
+                    .map((d) => (
                       <option key={d._id} value={d._id}>
                         {d.nombre}
                       </option>
@@ -285,7 +285,7 @@ export default function NuevoMovimientoPage() {
                 onChange={(e) => setRepuestoSeleccionado(e.target.value)}
               >
                 <option value="">-- Seleccionar repuesto --</option>
-                {repuestosEnDeposito.map((r: any) => (
+                {repuestosEnDeposito.map((r) => (
                   <option key={r._id} value={r._id}>
                     {r.repuesto?.codigo} - {r.repuesto?.nombre} (Stock:{" "}
                     {r.stock_actual})
@@ -321,7 +321,7 @@ export default function NuevoMovimientoPage() {
               <ul className="space-y-2 mt-4">
                 {detalles.map((d) => {
                   const rep = repuestosEnDeposito.find(
-                    (r: any) => r._id === d.repuestoId
+                    (r) => r._id === d.repuestoId
                   );
                   return (
                     <li

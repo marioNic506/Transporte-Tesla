@@ -3,11 +3,12 @@ import { useState } from "react";
 import { useQuery } from "convex/react";
 import { api } from "../../../convex/_generated/api";
 import { useDebounce } from "@/lib/useDebounce";
+import type { Id } from "../../../convex/_generated/dataModel";
 
 type Props = {
   label?: string;
   valueName: string;
-  onPick: (nombre: string, id?: string) => void;
+  onPick: (nombre: string, id?: Id<"vehiculos">) => void;
   marcaNombre?: string;
   placeholder?: string;
 };
@@ -47,7 +48,7 @@ export default function SelectVehiculo({
                 key={it._id}
                 type="button"
                 onClick={() => {
-                  onPick(it.nombre, String(it._id));
+                  onPick(it.nombre, it._id);
                   setQ(it.nombre);
                 }}
                 className="w-full px-3 py-2 text-left text-stone-800 hover:bg-stone-100"

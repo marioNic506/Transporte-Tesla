@@ -23,13 +23,17 @@ export default function ComprobantesProvPage() {
   const [buscar, setBuscar] = useState("");
   const [estado, setEstado] = useState<Estado>("");
   const [showPagoModal, setShowPagoModal] = useState(false);
-  const [comprobanteSeleccionado, setComprobanteSeleccionado] = useState<any>(null);
-
-  const comprobantes =
-    (useQuery(api.comprobantes_prov.listar, {}) ?? []) as (Doc<"comprobantes_prov"> & {
+  const comprobantesQuery = useQuery(api.comprobantes_prov.listar, {});
+  const comprobantes = useMemo(
+    () => (comprobantesQuery ?? []) as (Doc<"comprobantes_prov"> & {
       proveedorNombre?: string;
       tipoComprobanteNombre?: string;
-    })[];
+    })[],
+    [comprobantesQuery]
+  );
+  type Comprobante = (typeof comprobantes)[number];
+  const [comprobanteSeleccionado, setComprobanteSeleccionado] =
+    useState<Comprobante | null>(null);
 
   const registrarPago = useMutation(api.comprobantes_prov.registrarPago);
 
@@ -37,12 +41,6 @@ export default function ComprobantesProvPage() {
   const [pagos, setPagos] = useState<
     { medio: Medio; importe: number; notas?: string }[]
   >([{ medio: "EFECTIVO", importe: 0 }]);
-
-  const handleOpenPago = (c: any) => {
-    setComprobanteSeleccionado(c);
-    setPagos([{ medio: "EFECTIVO", importe: c.saldo }]); // default: todo en efectivo
-    setShowPagoModal(true);
-  };
 
   const handleConfirmarPago = async () => {
     if (!comprobanteSeleccionado) return;

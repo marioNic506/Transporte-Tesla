@@ -13,7 +13,7 @@ export const registrarInteraccion = mutation({
     resumen: v.string(),
     proximaAccion: v.optional(v.string()), // ISO (yyyy-mm-dd) opcional
   },
-  handler: async (ctx: any, args: any) => {
+  handler: async (ctx, args) => {
     // (opcional) podrías validar que el cliente exista:
     // const cliente = await ctx.db.get(args.clienteId);
     // if (!cliente) throw new Error("Cliente inexistente");
@@ -32,7 +32,7 @@ export const actualizarInteraccion = mutation({
     resumen: v.string(),
     proximaAccion: v.optional(v.string()),
   },
-  handler: async (ctx: any, { id, ...cambios }: any) => {
+  handler: async (ctx, { id, ...cambios }) => {
     const existente = await ctx.db.get(id);
     if (!existente) throw new Error("Interacción no encontrada");
     return await ctx.db.patch(id, { ...cambios });
@@ -42,10 +42,10 @@ export const actualizarInteraccion = mutation({
 // Listar interacciones por cliente
 export const interaccionesPorCliente = query({
   args: { clienteId: v.id("clientes") },
-  handler: async (ctx: any, { clienteId }: any) => {
+  handler: async (ctx, { clienteId }) => {
     return await ctx.db
       .query("interacciones")
-      .withIndex("por_cliente", (q: any) => q.eq("clienteId", clienteId))
+      .withIndex("por_cliente", (q) => q.eq("clienteId", clienteId))
       .order("desc")
       .collect();
   },

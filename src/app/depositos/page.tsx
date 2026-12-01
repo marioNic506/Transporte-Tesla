@@ -6,20 +6,22 @@ import { useQuery, useMutation } from "convex/react";
 import { api } from "../../../convex/_generated/api";
 import { useState, useMemo } from "react";
 import Link from "next/link";
+import type { Id } from "../../../convex/_generated/dataModel";
 
 export default function DepositosPage() {
   // === DATA ===
-  const depositos = useQuery(api.depositos.listar) || [];
+  const depositosQuery = useQuery(api.depositos.listar);
+  const depositos = useMemo(() => depositosQuery || [], [depositosQuery]);
   const eliminarDeposito = useMutation(api.depositos.eliminar);
 
   // Ocupación de cada depósito
-  const ocupados =
-    useQuery(api.repuestos_por_deposito.ocupadoPorDeposito, {
-      depositoId: undefined,
-    }) || {};
+  const ocupadosQuery = useQuery(api.repuestos_por_deposito.ocupadoPorDeposito, {
+    depositoId: undefined,
+  });
+  const ocupados = useMemo(() => ocupadosQuery || {}, [ocupadosQuery]);
 
   // === UI STATE ===
-  const [selectedDeposito, setSelectedDeposito] = useState<string | "all">(
+  const [selectedDeposito, setSelectedDeposito] = useState<Id<"depositos"> | "all">(
     "all"
   );
   const [q, setQ] = useState("");
@@ -28,23 +30,22 @@ export default function DepositosPage() {
   const repuestosPorDeposito =
     useQuery(api.repuestos_por_deposito.listarPorDeposito, {
       depositoId:
-        selectedDeposito === "all" ? undefined : (selectedDeposito as any),
+        selectedDeposito === "all" ? undefined : (selectedDeposito),
     }) || [];
 
   // === HELPERS ===
-  const normalize = (v: unknown) =>
+  const normalize = (v: string | undefined) =>
     (v ?? "")
       .toString()
       .toLowerCase()
       .normalize("NFD")
-      // @ts-ignore: unicode regex for diacritics
       .replace(/\p{Diacritic}/gu, "");
 
   // Filtrado por búsqueda (no altera el cálculo de stats)
   const depositosFiltrados = useMemo(() => {
     if (!q) return depositos;
     const nq = normalize(q);
-    return (depositos as any[]).filter((d) => {
+    return (depositos).filter((d) => {
       const nombre = normalize(d.nombre);
       const provincia = normalize(d.provincia);
       const ciudad = normalize(d.ciudad);
@@ -65,9 +66,9 @@ export default function DepositosPage() {
   const stats = useMemo(() => {
     if (!depositos || !ocupados) return null;
 
-    let filtered = depositos as any[];
+    let filtered = depositos;
     if (selectedDeposito !== "all") {
-      filtered = (depositos as any[]).filter((d) => d._id === selectedDeposito);
+      filtered = (depositos).filter((d) => d._id === selectedDeposito);
     }
 
     let capacidadTotal = 0;
@@ -89,8 +90,8 @@ export default function DepositosPage() {
     };
   }, [depositos, ocupados, selectedDeposito]);
 
-  const handleDelete = async (id: string) => {
-    await eliminarDeposito({ id: id as any });
+  const handleDelete = async (id: Id<"depositos">) => {
+    await eliminarDeposito({ id: id });
   };
 
   const clearSearch = () => setQ("");
@@ -145,10 +146,12 @@ export default function DepositosPage() {
                 // Select ajustado para la estética oscura
                 className="w-[260px] bg-[#fef2f2] text-stone-800 border border-[#e7e5e4] rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-[#c62828]"
                 value={selectedDeposito}
-                onChange={(e) => setSelectedDeposito(e.target.value as any)}
+                onChange={(e) =>
+                  setSelectedDeposito(e.target.value as Id<"depositos"> | "all")
+                }
               >
                 <option value="all">Todos</option>
-                {depositos?.map((d: any) => (
+                {depositos?.map((d) => (
                   <option key={d._id} value={d._id}>
                     {d.nombre}
                   </option>
@@ -211,7 +214,7 @@ export default function DepositosPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-[#e7e5e4]">
-              {depositosFiltrados?.map((d: any) => {
+              {depositosFiltrados?.map((d) => {
                 const isExpanded = selectedDeposito === d._id;
                 return (
                   <React.Fragment key={d._id}>
@@ -276,7 +279,7 @@ export default function DepositosPage() {
                                 </thead>
                                 {/* Cuerpo de la tabla interna */}
                                 <tbody className="divide-y divide-[#e7e5e4]">
-                                  {repuestosPorDeposito.map((r: any) => (
+                                  {repuestosPorDeposito.map((r) => (
                                     <tr key={r._id}>
                                       <td className="px-3 py-2 text-stone-600">{r.nombre}</td>
                                       <td className="px-3 py-2 text-stone-600">{r.cantidad} unidades</td>

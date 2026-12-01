@@ -10,7 +10,7 @@ export default function FacturaDetallePage() {
   const router = useRouter();
   const { id } = useParams();
   const factura = useQuery(api.facturas_ventas.listarConCliente)?.find(
-    (f: any) => f._id === id
+    (f) => f._id === id
   );
 
   if (!factura)
@@ -104,12 +104,12 @@ export default function FacturaDetallePage() {
                   <th className="p-2 text-left">Descripción</th>
                   <th className="p-2 text-center">Asiento</th>
                   <th className="p-2 text-right">Cantidad</th>
-                  <th className="p-2 text-right">Precio Unitario</th>
-                  <th className="p-2 text-right">Subtotal</th>
+                  <th className="p-2 text-right">Precio unitario</th>
+                  <th className="p-2 text-right">Importe</th>
                 </tr>
               </thead>
               <tbody>
-                {factura.items.map((i: any, idx: number) => (
+                {factura.items.map((i, idx: number) => (
                   <tr
                     key={idx}
                     className="border-t border-[#e7e5e4] hover:bg-[#fef2f2] transition"
@@ -131,18 +131,22 @@ export default function FacturaDetallePage() {
         {/* Totales */}
         <div className="bg-[#f5f5f4] rounded-xl border border-[#e7e5e4] p-4 space-y-1 text-sm">
           <div className="flex justify-between">
-            <span>Subtotal:</span>
+            <span>Importe registrado:</span>
             <span>{fmt(factura.subtotal)}</span>
           </div>
           <div className="flex justify-between text-stone-600">
-            <span>IVA (13%):</span>
+            <span>IVA informado (13%):</span>
             <span>{fmt(factura.iva)}</span>
           </div>
           <div className="flex justify-between text-lg font-semibold text-stone-900 pt-1">
-            <span>Total:</span>
+            <span>Total registrado:</span>
             <span>{fmt(factura.total)}</span>
           </div>
         </div>
+
+        <p className="text-xs leading-5 text-stone-500">
+          Este comprobante es un registro interno y no reemplaza una factura fiscal emitida mediante el SIAT.
+        </p>
 
         {/* Botones de acción */}
         <div className="flex justify-end gap-3 pt-4">

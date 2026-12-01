@@ -1,6 +1,5 @@
 import { adminMutation as mutation, adminQuery as query } from "./authz";
 import { v } from "convex/values";
-import { Id } from "./_generated/dataModel";
 
 // Crear relación repuesto-depósito con stock inicial
 export const asignar = mutation({

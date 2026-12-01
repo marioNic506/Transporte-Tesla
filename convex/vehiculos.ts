@@ -6,6 +6,7 @@ import {
   staffQuery,
 } from "./authz";
 import { now } from "./_lib"; // ✅ ya no usamos slugify ni norm aquí
+import { resolveVehicleSeatLayout } from "./lib/vehicleSeatLayout";
 import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 
@@ -17,6 +18,24 @@ function normalizarPatente(patente?: string) {
     );
   }
   return normalizada || undefined;
+}
+
+function validarDistribucionPisos(
+  capacidad: number | undefined,
+  asientosPiso1: number | undefined,
+) {
+  if (!Number.isInteger(capacidad) || !capacidad || capacidad < 2) {
+    throw new ConvexError("Registra una capacidad de al menos dos asientos.");
+  }
+  if (
+    !Number.isInteger(asientosPiso1) ||
+    !asientosPiso1 ||
+    asientosPiso1 >= capacidad
+  ) {
+    throw new ConvexError(
+      "Indica cuántos asientos corresponden al piso inferior."
+    );
+  }
 }
 
 const tiposImagenPermitidos = new Set(["image/jpeg", "image/png", "image/webp"]);
@@ -127,8 +146,15 @@ export const buscar = staffQuery({
           (!nq || texto.includes(nq)) &&
           (!nm || marca?.nombre.toLowerCase() === nm)
         ) {
+          const seatLayout = resolveVehicleSeatLayout(
+            vehiculo.capacidad,
+            vehiculo.asientosPiso1,
+            tipo?.nombre ?? "",
+          );
           return {
             ...vehiculo,
+            pisos: seatLayout.floors,
+            asientosPiso1: seatLayout.lowerFloorSeats,
             marcaNombre: marca?.nombre ?? "",
             tipoVehiculoNombre: tipo?.nombre ?? "",
           };
@@ -157,7 +183,23 @@ export const listar = query({
   handler: async (ctx) => {
     const vehiculos = await ctx.db.query("vehiculos").order("desc").collect();
     return await Promise.all(
-      vehiculos.map((vehiculo) => adjuntarUrls(ctx, vehiculo)),
+      vehiculos.map(async (vehiculo) => {
+        const [vehiculoConFotos, tipo] = await Promise.all([
+          adjuntarUrls(ctx, vehiculo),
+          ctx.db.get(vehiculo.tipoVehiculoId),
+        ]);
+        const seatLayout = resolveVehicleSeatLayout(
+          vehiculo.capacidad,
+          vehiculo.asientosPiso1,
+          tipo?.nombre ?? "",
+        );
+        return {
+          ...vehiculoConFotos,
+          tipoVehiculoNombre: tipo?.nombre ?? "",
+          pisos: seatLayout.floors,
+          asientosPiso1: seatLayout.lowerFloorSeats,
+        };
+      }),
     );
   },
 });
@@ -172,6 +214,8 @@ export const crear = mutation({
     tipoVehiculoId: v.id("tipos_vehiculo"), // ✅ nuevo campo obligatorio
     patente: v.optional(v.string()),
     capacidad: v.optional(v.number()),
+    pisos: v.optional(v.number()),
+    asientosPiso1: v.optional(v.number()),
     anio: v.optional(v.number()),
     descripcion: v.optional(v.string()),
     caracteristicas: v.optional(v.array(v.string())),
@@ -193,6 +237,7 @@ export const crear = mutation({
       tipoVehiculoId,
       patente,
       capacidad,
+      asientosPiso1,
       anio,
       descripcion,
       caracteristicas,
@@ -208,6 +253,14 @@ export const crear = mutation({
     ) {
       throw new ConvexError("La capacidad debe ser un número entero de asientos.");
     }
+    const tipo = await ctx.db.get(tipoVehiculoId);
+    if (!tipo) throw new ConvexError("El tipo de vehículo no existe.");
+    const seatLayout = resolveVehicleSeatLayout(
+      capacidad,
+      asientosPiso1,
+      tipo.nombre,
+    );
+    validarDistribucionPisos(capacidad, seatLayout.lowerFloorSeats);
     if (anio !== undefined && (!Number.isInteger(anio) || anio < 1900 || anio > new Date().getFullYear() + 1)) {
       throw new ConvexError("Ingresa un año de fabricación válido.");
     }
@@ -247,6 +300,9 @@ export const crear = mutation({
       tipoVehiculoId,
       patente: patenteNormalizada,
       capacidad,
+      pisos: seatLayout.floors,
+      asientosPiso1:
+        seatLayout.floors === 2 ? seatLayout.lowerFloorSeats : undefined,
       anio,
       descripcion: descripcion?.trim() || undefined,
       caracteristicas: caracteristicasLimpias,
@@ -270,6 +326,8 @@ export const actualizar = mutation({
     tipoVehiculoId: v.optional(v.id("tipos_vehiculo")),
     patente: v.optional(v.string()),
     capacidad: v.optional(v.number()),
+    pisos: v.optional(v.number()),
+    asientosPiso1: v.optional(v.number()),
     anio: v.optional(v.number()),
     descripcion: v.optional(v.string()),
     caracteristicas: v.optional(v.array(v.string())),
@@ -296,6 +354,18 @@ export const actualizar = mutation({
     ) {
       throw new ConvexError("La capacidad debe ser un número entero de asientos.");
     }
+    const capacidad = data.capacidad ?? vehiculo.capacidad;
+    const asientosPiso1 =
+      data.asientosPiso1 ?? vehiculo.asientosPiso1;
+    const tipo = await ctx.db.get(data.tipoVehiculoId ?? vehiculo.tipoVehiculoId);
+    if (!tipo) throw new ConvexError("El tipo de vehículo no existe.");
+    const seatLayout = resolveVehicleSeatLayout(
+      capacidad,
+      asientosPiso1,
+      tipo.nombre,
+    );
+    const pisos = seatLayout.floors;
+    validarDistribucionPisos(capacidad, seatLayout.lowerFloorSeats);
     if (data.anio !== undefined && (!Number.isInteger(data.anio) || data.anio < 1900 || data.anio > new Date().getFullYear() + 1)) {
       throw new ConvexError("Ingresa un año de fabricación válido.");
     }
@@ -338,6 +408,9 @@ export const actualizar = mutation({
 
     const changes = {
       ...data,
+      pisos,
+      asientosPiso1:
+        pisos === 2 ? seatLayout.lowerFloorSeats : undefined,
       ...(data.descripcion !== undefined
         ? { descripcion: data.descripcion.trim() || undefined }
         : {}),

@@ -4,6 +4,7 @@ import { useState, useMemo } from "react";
 import Link from "next/link";
 import { useQuery } from "convex/react";
 import { api } from "../../../convex/_generated/api";
+import type { LucideIcon } from "lucide-react";
 import {
   FileText,
   Plus,
@@ -13,7 +14,8 @@ import {
 } from "lucide-react";
 
 export default function FacturasVentasPage() {
-  const facturas = useQuery(api.facturas_ventas.listarConCliente) ?? [];
+  const facturasQuery = useQuery(api.facturas_ventas.listarConCliente);
+  const facturas = useMemo(() => facturasQuery ?? [], [facturasQuery]);
   const stats = useQuery(api.facturas_ventas.estadisticas);
   const user = useQuery(api.authz.currentUser);
   const [busqueda, setBusqueda] = useState("");
@@ -21,7 +23,7 @@ export default function FacturasVentasPage() {
 
   // 🔹 Filtrar por búsqueda y estado
   const filtradas = useMemo(() => {
-    return facturas.filter((f: any) => {
+    return facturas.filter((f) => {
       const texto = `${f.numero} ${f.clienteRazonSocial} ${f.clienteAlias}`.toLowerCase();
       const matchBusqueda = texto.includes(busqueda.toLowerCase());
       const matchEstado = estado ? f.estado === estado : true;
@@ -155,7 +157,7 @@ export default function FacturasVentasPage() {
           </thead>
           <tbody>
             {filtradas.length > 0 ? (
-              filtradas.map((f: any) => (
+              filtradas.map((f) => (
                 <tr
                   key={f._id}
                   className="border-t border-[#e7e5e4] hover:bg-[#fef2f2] transition"
@@ -200,7 +202,19 @@ export default function FacturasVentasPage() {
 
 /* ---------- COMPONENTES AUXILIARES ---------- */
 
-function KpiCard({ icon: Icon, color, label, value, trend }: any) {
+function KpiCard({
+  icon: Icon,
+  color,
+  label,
+  value,
+  trend,
+}: {
+  icon?: LucideIcon;
+  color: string;
+  label: string;
+  value: number | string;
+  trend: "up" | "down" | "neutral";
+}) {
   const TrendIcon =
     trend === "up" ? (
       <ArrowUpRight className="text-emerald-400 animate-pulse" size={20} />

@@ -2,6 +2,7 @@
 import { v } from "convex/values";
 import { adminQuery as query, adminMutation as mutation } from "./authz";
 import { slugify, norm, now } from "./_lib";
+import type { Doc } from "./_generated/dataModel";
 
 // ============================
 // 🔍 Buscar marcas de vehículos (texto libre o por nombre)
@@ -78,7 +79,9 @@ export const actualizar = mutation({
     descripcion: v.optional(v.string()),
   },
   handler: async (ctx, { id, ...updates }) => {
-    const cambios: any = { actualizadoEn: now() };
+    const cambios: Partial<
+      Pick<Doc<"marcas_vehiculos">, "nombre" | "slug" | "pais" | "descripcion" | "actualizadoEn">
+    > = { actualizadoEn: now() };
     if (updates.nombre) {
       cambios.nombre = updates.nombre.trim();
       cambios.slug = slugify(updates.nombre);

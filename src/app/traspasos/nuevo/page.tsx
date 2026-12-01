@@ -3,16 +3,17 @@ import { useState } from "react";
 import { useQuery, useMutation } from "convex/react";
 import { api } from "../../../../convex/_generated/api";
 import { Button } from "@/components/ui/button";
+import type { Id } from "../../../../convex/_generated/dataModel";
 
 export default function NuevoTraspasoPage() {
   const depositos = useQuery(api.depositos.listar); // necesitas esta query en convex/depositos.ts
   const repuestos = useQuery(api.repuestos.listar); // idem en convex/repuestos.ts
   const crearTraspaso = useMutation(api.traspasos.crearTraspaso);
 
-  const [origen, setOrigen] = useState("");
-  const [destino, setDestino] = useState("");
+  const [origen, setOrigen] = useState<Id<"depositos"> | "">("");
+  const [destino, setDestino] = useState<Id<"depositos"> | "">("");
   const [detalles, setDetalles] = useState<
-    { repuestoId: string; cantidad: number }[]
+    { repuestoId: Id<"repuestos"> | ""; cantidad: number }[]
   >([]);
 
   const addDetalle = () =>
@@ -22,17 +23,17 @@ export default function NuevoTraspasoPage() {
   if (!origen || !destino || detalles.length === 0) return alert("Completar!");
   try {
     await crearTraspaso({
-      origenId: origen as any,
-      destinoId: destino as any,
+      origenId: origen as Id<"depositos">,
+      destinoId: destino as Id<"depositos">,
       usuario: "admin",
       detalles: detalles.map((d) => ({
-        repuestoId: d.repuestoId as any,
+        repuestoId: d.repuestoId as Id<"repuestos">,
         cantidad: d.cantidad,
       })),
     });
     window.location.href = "/traspasos";
-  } catch (err: any) {
-    alert(err.message); 
+  } catch (err: unknown) {
+    alert(err instanceof Error ? err.message : "No se pudo guardar el traspaso.");
   }
 };
 
@@ -48,7 +49,7 @@ export default function NuevoTraspasoPage() {
           <select
             className="border p-2 rounded w-full text-zinc-500"
             value={origen}
-            onChange={(e) => setOrigen(e.target.value)}
+            onChange={(e) => setOrigen(e.target.value as Id<"depositos"> | "")}
           >
             <option value="">-- Seleccionar --</option>
             {depositos?.map((d) => (
@@ -64,7 +65,7 @@ export default function NuevoTraspasoPage() {
           <select
             className="border p-2 rounded w-full text-zinc-500"
             value={destino}
-            onChange={(e) => setDestino(e.target.value)}
+            onChange={(e) => setDestino(e.target.value as Id<"depositos"> | "")}
           >
             <option value="">-- Seleccionar --</option>
             {depositos?.map((d) => (
@@ -85,7 +86,7 @@ export default function NuevoTraspasoPage() {
                 value={d.repuestoId}
                 onChange={(e) => {
                   const copy = [...detalles];
-                  copy[idx].repuestoId = e.target.value;
+                  copy[idx].repuestoId = e.target.value as Id<"repuestos"> | "";
                   setDetalles(copy);
                 }}
               >

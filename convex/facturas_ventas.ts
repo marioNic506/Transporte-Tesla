@@ -1,6 +1,15 @@
 import { getAuthUserId } from "@convex-dev/auth/server";
 import { staffMutation as mutation, staffQuery as query } from "./authz";
 import { v, ConvexError } from "convex/values";
+import { calcularTotalesPasajes } from "./lib/ticketTotals";
+import {
+  sugerirClasesServicio,
+  tarifaParaAsiento,
+} from "./lib/serviceFares";
+
+function normalizeDocument(documento: string) {
+  return documento.replace(/\D/g, "");
+}
 
 /* =========================================================
    🧾 CREAR FACTURA DE VENTA
@@ -67,16 +76,20 @@ export const crear = mutation({
       }
       return total + item.subtotal;
     }, 0);
+    const totalesCalculados = calcularTotalesPasajes(subtotalCalculado);
     if (
-      Math.round(a.subtotal * 100) !== Math.round(subtotalCalculado * 100) ||
-      Math.round(a.iva * 100) !== Math.round(subtotalCalculado * 0.13 * 100) ||
-      Math.round(a.total * 100) !==
-        Math.round((subtotalCalculado + subtotalCalculado * 0.13) * 100)
+      Math.round(a.subtotal * 100) !==
+        Math.round(totalesCalculados.importePasajes * 100) ||
+      Math.round(a.iva * 100) !== Math.round(totalesCalculados.iva * 100) ||
+      Math.round(a.total * 100) !== Math.round(totalesCalculados.total * 100)
     ) {
       throw new ConvexError("Los totales de la venta no coinciden.");
     }
 
     const asientosSolicitados = new Set<string>();
+    const pasajeroPorViaje = new Map<string, Set<string>>();
+    const documentosExistentesPorViaje = new Map<string, Set<string>>();
+    const descripcionPorAsiento = new Map<string, string>();
     for (const item of a.items) {
       if (!Number.isInteger(item.asiento) || item.asiento < 1) {
         throw new ConvexError("Selecciona un número de asiento válido.");
@@ -85,20 +98,6 @@ export const crear = mutation({
       const viaje = await ctx.db.get(item.viajeId);
       if (!viaje || viaje.estado !== "PENDIENTE") {
         throw new ConvexError("La salida seleccionada ya no está disponible.");
-      }
-      if (!viaje.precioPasaje || viaje.precioPasaje <= 0) {
-        throw new ConvexError(
-          "El precio por pasaje de esta salida aún no está configurado."
-        );
-      }
-      const precioFijoConComision = viaje.precioPasaje * 1.1;
-      if (
-        Math.round(item.precioUnitario * 100) !==
-        Math.round(precioFijoConComision * 100)
-      ) {
-        throw new ConvexError(
-          "El precio del pasaje cambió. Actualiza la venta e inténtalo otra vez."
-        );
       }
       const salida =
         viaje.fecha && viaje.horaSalida
@@ -123,6 +122,39 @@ export const crear = mutation({
       ) {
         throw new ConvexError("El asiento no corresponde a un bus disponible.");
       }
+      const tipoVehiculo = await ctx.db.get(vehiculo.tipoVehiculoId);
+      const tarifasServicio =
+        viaje.tarifasServicio ??
+        sugerirClasesServicio(
+          vehiculo.capacidad,
+          tipoVehiculo?.nombre ?? "Bus",
+          vehiculo.asientosPiso1,
+        ).map((clase) => ({
+          ...clase,
+          precio: viaje.precioPasaje ?? 0,
+        }));
+      const tarifa = tarifaParaAsiento(
+        item.asiento,
+        tarifasServicio,
+        viaje.precioPasaje,
+      );
+      if (!tarifa || !Number.isFinite(tarifa.precio) || tarifa.precio <= 0) {
+        throw new ConvexError(
+          `No hay una tarifa configurada para el asiento ${item.asiento}.`,
+        );
+      }
+      if (
+        Math.round(item.precioUnitario * 100) !==
+        Math.round(tarifa.precio * 100)
+      ) {
+        throw new ConvexError(
+          "El precio del servicio cambió. Actualiza la venta e inténtalo otra vez.",
+        );
+      }
+      descripcionPorAsiento.set(
+        `${item.viajeId}:${item.asiento}`,
+        `${viaje.origen} → ${viaje.destino} · ${tarifa.nombre} · Asiento ${item.asiento}`,
+      );
 
       if (viaje.clienteId) {
         const ventasAnteriores = await ctx.db
@@ -142,6 +174,54 @@ export const crear = mutation({
         }
       }
 
+      const documentoInformado = item.pasajeroDocumento?.trim();
+      const documentoPasajero = documentoInformado
+        ? normalizeDocument(documentoInformado)
+        : normalizeDocument(cliente.cuit);
+      if (
+        documentoInformado &&
+        (documentoPasajero.length < 5 || documentoPasajero.length > 15)
+      ) {
+        throw new ConvexError(
+          "El documento del pasajero debe tener entre 5 y 15 dígitos."
+        );
+      }
+      const viajeKey = String(item.viajeId);
+      const documentosSolicitados =
+        pasajeroPorViaje.get(viajeKey) ?? new Set<string>();
+      if (documentosSolicitados.has(documentoPasajero)) {
+        throw new ConvexError(
+          "Una persona solo puede ocupar un asiento en la misma salida."
+        );
+      }
+
+      let documentosExistentes = documentosExistentesPorViaje.get(viajeKey);
+      if (!documentosExistentes) {
+        const pasajesExistentes = await ctx.db
+          .query("pasajes")
+          .withIndex("byViaje", (q) => q.eq("viajeId", item.viajeId))
+          .collect();
+        documentosExistentes = new Set(
+          await Promise.all(
+            pasajesExistentes.map(async (pasaje) => {
+              const documento =
+                pasaje.pasajeroDocumento ||
+                (await ctx.db.get(pasaje.clienteId))?.cuit ||
+                "";
+              return normalizeDocument(documento);
+            })
+          )
+        );
+        documentosExistentesPorViaje.set(viajeKey, documentosExistentes);
+      }
+      if (documentosExistentes.has(documentoPasajero)) {
+        throw new ConvexError(
+          "Esta persona ya tiene un asiento vendido para esta salida."
+        );
+      }
+      documentosSolicitados.add(documentoPasajero);
+      pasajeroPorViaje.set(viajeKey, documentosSolicitados);
+
       const claveAsiento = `${item.viajeId}:${item.asiento}`;
       if (asientosSolicitados.has(claveAsiento)) {
         throw new ConvexError("No puedes vender dos veces el mismo asiento.");
@@ -159,6 +239,15 @@ export const crear = mutation({
       }
     }
 
+    const itemsConServicio = a.items.map((item) => {
+      const descripcion = descripcionPorAsiento.get(
+        `${item.viajeId}:${item.asiento}`,
+      );
+      return {
+        ...item,
+        descripcion: descripcion ?? item.descripcion,
+      };
+    });
     const userId = await getAuthUserId(ctx);
     const user = userId ? await ctx.db.get(userId) : null;
     const id = await ctx.db.insert("facturas_ventas", {
@@ -169,7 +258,7 @@ export const crear = mutation({
       tipoComprobante: a.tipoComprobante,
       fecha: a.fecha,
       hora: a.hora,
-      items: a.items,
+      items: itemsConServicio,
       subtotal: a.subtotal,
       iva: a.iva,
       total: a.total,
@@ -178,7 +267,7 @@ export const crear = mutation({
       actualizadoEn: Date.now(),
     });
 
-    for (const item of a.items) {
+    for (const item of itemsConServicio) {
       await ctx.db.insert("pasajes", {
         viajeId: item.viajeId,
         asiento: item.asiento,
@@ -227,14 +316,22 @@ export const listarConCliente = query({
   handler: async (ctx) => {
     const facturas = await ctx.db.query("facturas_ventas").order("desc").collect();
     const clientes = await ctx.db.query("clientes_ventas").collect();
+    const clientePorId = new Map(clientes.map((cliente) => [cliente._id, cliente]));
+    const vendedorIds = [...new Set(facturas.flatMap((factura) => factura.vendedorId ? [factura.vendedorId] : []))];
+    const vendedores = await Promise.all(vendedorIds.map((id) => ctx.db.get(id)));
+    const vendedorPorId = new Map(
+      vendedorIds.map((id, index) => [id, vendedores[index]])
+    );
 
     return facturas.map((f) => {
-      const cliente = clientes.find((c) => c._id === f.clienteId);
+      const cliente = clientePorId.get(f.clienteId);
+      const vendedor = f.vendedorId ? vendedorPorId.get(f.vendedorId) : null;
       return {
         ...f,
         clienteRazonSocial: cliente?.razonSocial ?? "—",
         clienteAlias: cliente?.alias ?? "",
         clienteCuit: cliente?.cuit ?? "—",
+        vendedorNombre: vendedor?.name ?? vendedor?.email ?? "—",
         totalFormateado: f.total.toLocaleString("es-BO", {
           style: "currency",
           currency: "BOB",

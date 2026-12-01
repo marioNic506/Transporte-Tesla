@@ -3,9 +3,14 @@ import { useParams, useRouter } from "next/navigation";
 import { useQuery, useMutation } from "convex/react";
 import { api } from "../../../../convex/_generated/api";
 import { useState, useEffect } from "react";
-import { Archive, ArrowLeft, ClipboardList, Save } from "lucide-react";
+import { Archive, ArrowLeft, ClipboardList, Plus, Save, Trash2 } from "lucide-react";
 import Link from "next/link";
 import type { Doc, Id } from "../../../../convex/_generated/dataModel";
+import {
+  convertirTarifasServicio,
+  crearTarifasSugeridas,
+  type ServiceFareDraft,
+} from "@/lib/service-fares";
 
 type ViajeFormData = {
   clienteId?: Id<"clientes_ventas">;
@@ -14,6 +19,7 @@ type ViajeFormData = {
   origen: string;
   destino: string;
   precioPasaje: number | string;
+  tarifasServicio: ServiceFareDraft[];
   fecha: string;
   horaSalida: string;
   estado: Doc<"viajes">["estado"];
@@ -38,7 +44,8 @@ export default function EditViajePage() {
   });
 
   const choferes = useQuery(api.choferes.listar, {}) ?? [];
-  const vehiculos = useQuery(api.vehiculos.listar, {}) ?? [];
+  const vehiculosQuery = useQuery(api.vehiculos.listar, {});
+  const vehiculos = vehiculosQuery ?? [];
 
   // 🔹 Estado local
   const [data, setData] = useState<ViajeFormData | null>(null);
@@ -48,19 +55,37 @@ export default function EditViajePage() {
   // Cargar datos del viaje
   useEffect(() => {
     if (viaje) {
+      const vehiculo = vehiculosQuery?.find(
+        (item) => item._id === viaje.vehiculoId,
+      );
+      const tarifasServicio = viaje.tarifasServicio?.map((tarifa) => ({
+        nombre: tarifa.nombre,
+        asientoDesde: String(tarifa.asientoDesde),
+        asientoHasta: String(tarifa.asientoHasta),
+        precio: String(tarifa.precio),
+      })) ?? crearTarifasSugeridas(
+        vehiculo?.capacidad ?? 0,
+        vehiculo?.tipoVehiculoNombre ?? "Bus",
+        vehiculo?.asientosPiso1,
+        viaje.precioPasaje,
+      );
       setData({
         clienteId: viaje.clienteId,
         choferId: viaje.choferId,
         vehiculoId: viaje.vehiculoId ?? "",
         origen: viaje.origen,
         destino: viaje.destino,
-        precioPasaje: viaje.precioPasaje ?? "",
+        precioPasaje:
+          viaje.tarifasServicio?.length
+            ? Math.min(...viaje.tarifasServicio.map((tarifa) => tarifa.precio))
+            : viaje.precioPasaje ?? "",
+        tarifasServicio,
         fecha: viaje.fecha ?? "",
         horaSalida: viaje.horaSalida ?? "",
         estado: viaje.estado,
       });
     }
-  }, [viaje]);
+  }, [viaje, vehiculosQuery]);
 
   function handleChange<K extends keyof ViajeFormData>(
     key: K,
@@ -103,15 +128,26 @@ export default function EditViajePage() {
       !data?.vehiculoId ||
       !data?.origen ||
       !data?.destino ||
-      !data?.precioPasaje
+      data.tarifasServicio.length === 0
     ) {
       setError("Completa todos los campos obligatorios.");
       return;
     }
-    if (!Number.isFinite(Number(data.precioPasaje)) || Number(data.precioPasaje) <= 0) {
-      setError("El precio por pasaje debe ser mayor que cero.");
+    const tarifasNormalizadas = convertirTarifasServicio(data.tarifasServicio);
+    if (
+      tarifasNormalizadas.some(
+        (tarifa) =>
+          !tarifa.nombre ||
+          !Number.isFinite(tarifa.precio) ||
+          tarifa.precio <= 0,
+      )
+    ) {
+      setError("Completa el nombre y la tarifa de cada clase de servicio.");
       return;
     }
+    const precioMinimo = Math.min(
+      ...tarifasNormalizadas.map((tarifa) => tarifa.precio),
+    );
 
     try {
       setLoading(true);
@@ -124,7 +160,8 @@ export default function EditViajePage() {
         vehiculoId: data.vehiculoId as Id<"vehiculos">,
         origen: data.origen,
         destino: data.destino,
-        precioPasaje: Number(data.precioPasaje),
+        precioPasaje: precioMinimo,
+        tarifasServicio: tarifasNormalizadas,
         fecha: data.fecha ?? "",
         horaSalida: data.horaSalida ?? "",
         estado: data.estado,
@@ -299,7 +336,28 @@ export default function EditViajePage() {
             <label className="text-sm text-[#78716c] block mb-1">Bus *</label>
             <select
               value={data.vehiculoId || ""}
-              onChange={(e) => handleChange("vehiculoId", e.target.value)}
+              onChange={(event) => {
+                const vehiculoId = event.target.value;
+                const bus = vehiculos.find(
+                  (item) => String(item._id) === vehiculoId,
+                );
+                setData((current) =>
+                  current
+                    ? {
+                        ...current,
+                        vehiculoId,
+                        tarifasServicio: bus?.capacidad
+                          ? crearTarifasSugeridas(
+                              bus.capacidad,
+                              bus.tipoVehiculoNombre,
+                              bus.asientosPiso1,
+                              Number(current.precioPasaje),
+                            )
+                          : [],
+                      }
+                    : current,
+                );
+              }}
               className="w-full px-4 py-2 rounded-lg border border-[#d6d3d1] bg-[#ffffff] text-stone-800 focus:ring-2 focus:ring-[#c62828]"
             >
               <option value="">Seleccionar vehículo</option>
@@ -307,7 +365,7 @@ export default function EditViajePage() {
                 .filter((v) => v.estado === "OPERATIVO")
                 .map((v) => (
                   <option key={v._id} value={v._id}>
-                    {v.nombre} ({v.patente ?? "sin patente"})
+                    {v.nombre} · {v.tipoVehiculoNombre} · {v.patente ?? "sin patente"}
                   </option>
                 ))}
             </select>
@@ -356,18 +414,147 @@ export default function EditViajePage() {
             </div>
           </div>
 
-          {/* Precio fijo */}
+          {/* Tarifas por clase */}
           <div>
-            <label className="text-sm text-[#78716c] block mb-1">Precio base por pasaje (Bs) *</label>
-            <input
-              type="number"
-              min="0.01"
-              step="0.01"
-              value={data.precioPasaje ?? ""}
-              onChange={(e) => handleChange("precioPasaje", e.target.value)}
-              className="w-full px-4 py-2 rounded-lg border border-[#d6d3d1] bg-[#ffffff] text-stone-800 focus:ring-2 focus:ring-[#c62828]"
-              required
-            />
+            <div className="mb-2 flex items-center justify-between gap-3">
+              <div>
+                <h2 className="text-sm font-semibold text-stone-700">
+                  Clases y precios por asiento *
+                </h2>
+                <p className="text-xs text-stone-500">
+                  Las tarifas deben cubrir todos los asientos sin cruces ni espacios.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() =>
+                  handleChange("tarifasServicio", [
+                    ...data.tarifasServicio,
+                    {
+                      nombre: "",
+                      asientoDesde: "",
+                      asientoHasta: "",
+                      precio: "",
+                    },
+                  ])
+                }
+                className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-stone-300 px-3 py-2 text-xs font-semibold text-stone-700 hover:bg-stone-50"
+              >
+                <Plus size={15} /> Añadir clase
+              </button>
+            </div>
+            <div className="space-y-3">
+              {data.tarifasServicio.map((tarifa, index) => (
+                <div
+                  key={`${index}-${tarifa.nombre}`}
+                  className="grid gap-3 rounded-xl border border-stone-200 bg-stone-50 p-3 sm:grid-cols-[1.2fr_0.8fr_0.8fr_1fr_auto]"
+                >
+                  <label className="text-xs font-medium text-stone-600">
+                    Servicio
+                    <input
+                      value={tarifa.nombre}
+                      onChange={(event) =>
+                        handleChange(
+                          "tarifasServicio",
+                          data.tarifasServicio.map((item, itemIndex) =>
+                            itemIndex === index
+                              ? { ...item, nombre: event.target.value }
+                              : item,
+                          ),
+                        )
+                      }
+                      maxLength={40}
+                      placeholder="Cama"
+                      className="mt-1 w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm text-stone-900"
+                      required
+                    />
+                  </label>
+                  <label className="text-xs font-medium text-stone-600">
+                    Desde asiento
+                    <input
+                      type="number"
+                      value={tarifa.asientoDesde}
+                      onChange={(event) =>
+                        handleChange(
+                          "tarifasServicio",
+                          data.tarifasServicio.map((item, itemIndex) =>
+                            itemIndex === index
+                              ? { ...item, asientoDesde: event.target.value }
+                              : item,
+                          ),
+                        )
+                      }
+                      min="1"
+                      step="1"
+                      className="mt-1 w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm text-stone-900"
+                      required
+                    />
+                  </label>
+                  <label className="text-xs font-medium text-stone-600">
+                    Hasta asiento
+                    <input
+                      type="number"
+                      value={tarifa.asientoHasta}
+                      onChange={(event) =>
+                        handleChange(
+                          "tarifasServicio",
+                          data.tarifasServicio.map((item, itemIndex) =>
+                            itemIndex === index
+                              ? { ...item, asientoHasta: event.target.value }
+                              : item,
+                          ),
+                        )
+                      }
+                      min="1"
+                      step="1"
+                      className="mt-1 w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm text-stone-900"
+                      required
+                    />
+                  </label>
+                  <label className="text-xs font-medium text-stone-600">
+                    Precio final (Bs, IVA incluido)
+                    <input
+                      type="number"
+                      value={tarifa.precio}
+                      onChange={(event) =>
+                        handleChange(
+                          "tarifasServicio",
+                          data.tarifasServicio.map((item, itemIndex) =>
+                            itemIndex === index
+                              ? { ...item, precio: event.target.value }
+                              : item,
+                          ),
+                        )
+                      }
+                      min="0.01"
+                      step="0.01"
+                      inputMode="decimal"
+                      placeholder="Ej.: 250"
+                      className="mt-1 w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm text-stone-900"
+                      required
+                    />
+                  </label>
+                  <button
+                    type="button"
+                    aria-label={`Eliminar clase ${tarifa.nombre || index + 1}`}
+                    onClick={() =>
+                      handleChange(
+                        "tarifasServicio",
+                        data.tarifasServicio.filter(
+                          (_, itemIndex) => itemIndex !== index,
+                        ),
+                      )
+                    }
+                    className="self-end rounded-lg border border-stone-300 p-2 text-stone-600 hover:bg-white"
+                  >
+                    <Trash2 size={16} />
+                  </button>
+                </div>
+              ))}
+            </div>
+            <p className="mt-2 text-xs text-stone-500">
+              El precio más bajo se muestra como “Desde”. El precio por asiento ya incluye IVA; no se suma otro IVA ni comisión.
+            </p>
           </div>
 
           {/* Estado */}

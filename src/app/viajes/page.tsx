@@ -30,6 +30,12 @@ type ViajeLista = {
   fecha?: string;
   horaSalida?: string;
   precioPasaje?: number;
+  tarifasServicio?: {
+    nombre: string;
+    asientoDesde: number;
+    asientoHasta: number;
+    precio: number;
+  }[];
   estado: string;
 };
 
@@ -197,7 +203,7 @@ export default function ViajesPage() {
                 <th className="p-3 font-medium">Origen</th>
                 <th className="p-3 font-medium">Destino</th>
                 <th className="p-3 font-medium">Fecha y hora</th>
-                <th className="p-3 font-medium">Precio por pasaje</th>
+                <th className="p-3 font-medium">Tarifas por servicio (IVA incluido)</th>
                 <th className="p-3 font-medium">Estado</th>
                 <th className="p-3 font-medium text-center">Acciones</th>
               </tr>
@@ -233,12 +239,28 @@ export default function ViajesPage() {
                     {v.horaSalida ? ` · ${v.horaSalida}` : ""}
                   </td>
                   <td className="p-3 text-stone-700">
-                    {typeof v.precioPasaje === "number"
-                      ? v.precioPasaje.toLocaleString("es-BO", {
-                          style: "currency",
-                          currency: "BOB",
-                        })
-                      : "Pendiente de configurar"}
+                    {v.tarifasServicio?.length ? (
+                      <div className="space-y-1">
+                        {v.tarifasServicio.map((tarifa) => (
+                          <p key={`${tarifa.nombre}-${tarifa.asientoDesde}`} className="text-xs">
+                            {tarifa.nombre} ({tarifa.asientoDesde}–{tarifa.asientoHasta}):{" "}
+                            {tarifa.precio > 0
+                              ? tarifa.precio.toLocaleString("es-BO", {
+                                  style: "currency",
+                                  currency: "BOB",
+                                })
+                              : "Pendiente"}
+                          </p>
+                        ))}
+                      </div>
+                    ) : typeof v.precioPasaje === "number" ? (
+                      `Desde ${v.precioPasaje.toLocaleString("es-BO", {
+                        style: "currency",
+                        currency: "BOB",
+                      })}`
+                    ) : (
+                      "Pendiente de configurar"
+                    )}
                   </td>
                   <td className="p-3">
                     <EstadoPill estado={v.estado} />

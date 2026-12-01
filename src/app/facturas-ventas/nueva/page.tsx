@@ -7,6 +7,8 @@ import { useState, useEffect, type FormEvent } from "react";
 import { ArrowLeft, Save, Loader2, UserPlus } from "lucide-react";
 import Link from "next/link";
 import type { Id } from "@convex/_generated/dataModel";
+import { calcularTotalesPasajes } from "@convex/lib/ticketTotals";
+import { tarifaParaAsiento } from "@convex/lib/serviceFares";
 
 type ItemVenta = {
   viajeId: Id<"viajes">;
@@ -15,9 +17,8 @@ type ItemVenta = {
   cantidad: number;
   precioUnitario: number;
   subtotal: number;
-  base: number;
-  comisionChofer: number;
   tipoVehiculoNombre: string;
+  servicioNombre: string;
 };
 
 type ClienteSeleccionado = {
@@ -79,8 +80,6 @@ export default function NuevaFacturaVentaPage() {
     hourCycle: "h23",
   }).format(ahora);
   const fechaHoy = fecha;
-
-  const COMISION_CHOFER_PORC = 0.1;
 
   // 🔹 Generar número correlativo
   useEffect(() => {
@@ -206,12 +205,24 @@ export default function NuevaFacturaVentaPage() {
   }
 
   const addSeat = (viaje: (typeof viajes)[number], asiento: number) => {
-    const base = viaje.precioPasaje ?? 0;
-    const baseValida = Number.isFinite(base) && base > 0 ? base : 0;
-    const comisionChofer = baseValida * COMISION_CHOFER_PORC;
-    const precioTotal = baseValida + comisionChofer;
+    const tarifa = tarifaParaAsiento(
+      asiento,
+      viaje.tarifasServicio,
+      viaje.precioPasaje,
+    );
+    if (!tarifa || !Number.isFinite(tarifa.precio) || tarifa.precio <= 0) {
+      setError(`No hay precio configurado para el asiento ${asiento}.`);
+      return;
+    }
 
     const desc = `${viaje.origen} → ${viaje.destino} · Asiento ${asiento}`;
+
+    if (items.some((item) => item.viajeId === viaje._id)) {
+      setError(
+        "El pasajero seleccionado ya tiene un asiento para esta salida. Registra otra venta con los datos del siguiente viajero."
+      );
+      return;
+    }
 
     if (
       items.some(
@@ -229,19 +240,18 @@ export default function NuevaFacturaVentaPage() {
         asiento,
         descripcion: desc,
         cantidad: 1,
-        precioUnitario: precioTotal,
-        subtotal: precioTotal,
-        base: baseValida,
-        comisionChofer,
+        precioUnitario: tarifa.precio,
+        subtotal: tarifa.precio,
         tipoVehiculoNombre: viaje.tipoVehiculoNombre,
+        servicioNombre: tarifa.nombre,
       },
     ]);
   };
 
   // 🔹 Calcular totales
-  const subtotal = items.reduce((acc, i) => acc + i.subtotal, 0);
-  const iva = subtotal * 0.13;
-  const total = subtotal + iva;
+  const { importePasajes: subtotal, iva, total } = calcularTotalesPasajes(
+    items.reduce((acc, item) => acc + item.subtotal, 0)
+  );
 
   // 🔹 Guardar factura
   async function handleGuardar() {
@@ -249,7 +259,7 @@ export default function NuevaFacturaVentaPage() {
       setError("Completa pasajero, número y al menos un asiento.");
       return;
     }
-    if (items.some((item) => item.base <= 0)) {
+    if (items.some((item) => item.precioUnitario <= 0)) {
       setError(
         "Cada salida debe tener un precio por pasaje configurado."
       );
@@ -503,7 +513,7 @@ export default function NuevaFacturaVentaPage() {
               Salidas disponibles
             </h3>
             <p className="text-sm text-stone-600">
-              Elige una ruta y luego selecciona los asientos del bus.
+              Elige una salida y asigna un asiento al pasajero seleccionado. Para otro viajero, registra una venta con sus datos.
             </p>
           </div>
 
@@ -515,7 +525,7 @@ export default function NuevaFacturaVentaPage() {
                     <th className="p-3">Ruta y salida</th>
                     <th className="p-3">Bus</th>
                     <th className="p-3 text-center">Capacidad</th>
-                    <th className="p-3 text-right">Precio base / pasaje</th>
+                    <th className="p-3 text-right">Precio final / pasaje (IVA incluido)</th>
                     <th className="p-3 text-center">Asientos</th>
                   </tr>
                 </thead>
@@ -550,12 +560,33 @@ export default function NuevaFacturaVentaPage() {
                           : "Sin capacidad"}
                       </td>
                       <td className="p-3 text-right">
-                        {viaje.precioPasaje > 0
-                          ? viaje.precioPasaje.toLocaleString("es-BO", {
-                              style: "currency",
-                              currency: "BOB",
-                            })
-                          : "Precio pendiente"}
+                        <div className="space-y-1">
+                          {(viaje.tarifasServicio ?? []).map((tarifa) => (
+                            <p
+                              key={`${tarifa.nombre}-${tarifa.asientoDesde}`}
+                              className="text-xs"
+                            >
+                              <span className="font-semibold">
+                                {tarifa.nombre} ({tarifa.asientoDesde}–{tarifa.asientoHasta}):
+                              </span>{" "}
+                              {tarifa.precio > 0
+                                ? tarifa.precio.toLocaleString("es-BO", {
+                                    style: "currency",
+                                    currency: "BOB",
+                                  })
+                                : "Precio pendiente"}
+                            </p>
+                          ))}
+                          {!viaje.tarifasServicio?.length && viaje.precioPasaje > 0 && (
+                            <p>
+                              {viaje.precioPasaje.toLocaleString("es-BO", {
+                                style: "currency",
+                                currency: "BOB",
+                              })}
+                            </p>
+                          )}
+                          {viaje.precioPasaje <= 0 && "Precio pendiente"}
+                        </div>
                       </td>
                       <td className="p-3 text-center">
                         <button
@@ -626,13 +657,17 @@ export default function NuevaFacturaVentaPage() {
                   </p>
                 ) : (
                   <p className="mb-4 rounded-lg border border-stone-200 bg-white p-3 text-sm text-stone-700">
-                    Precio base por pasaje:{" "}
+                    Precio final por pasaje (IVA incluido):{" "}
                     <strong>
+                      Desde{" "}
                       {viajeSeleccionado.precioPasaje.toLocaleString("es-BO", {
                         style: "currency",
                         currency: "BOB",
                       })}
                     </strong>
+                    <span className="mt-1 block">
+                      El importe exacto depende de la clase del asiento.
+                    </span>
                   </p>
                 )}
 
@@ -647,62 +682,68 @@ export default function NuevaFacturaVentaPage() {
                     Este bus no tiene una capacidad válida. Actualiza el número de asientos en la ficha del bus.
                   </p>
                 ) : (
-                  <div className="mx-auto max-w-md rounded-2xl border border-stone-200 bg-white p-4">
-                    <div className="mb-4 rounded-lg bg-stone-100 px-3 py-2 text-center text-xs font-semibold uppercase tracking-wide text-stone-600">
-                      Frente del bus
-                    </div>
-                    <div className="space-y-2">
-                      {Array.from(
-                        { length: Math.ceil(asientosViaje.capacidad / 4) },
-                        (_, fila) => (
-                          <div
-                            key={fila}
-                            className="grid grid-cols-[repeat(2,minmax(0,1fr))_1.25rem_repeat(2,minmax(0,1fr))] gap-2"
-                          >
-                            {[0, 1, "pasillo", 2, 3].map((posicion) => {
-                              if (posicion === "pasillo") {
-                                return (
-                                  <div
-                                    key="pasillo"
-                                    aria-hidden="true"
-                                    className="flex items-center justify-center text-[10px] text-stone-400"
-                                  >
-                                    ·
-                                  </div>
-                                );
-                              }
-                              const asiento = fila * 4 + Number(posicion) + 1;
-                              if (asiento > asientosViaje.capacidad) {
-                                return <div key={asiento} />;
-                              }
-                              const vendido = asientosViaje.asientosVendidos.includes(asiento);
-                              const enVenta = items.some(
-                                (item) =>
-                                  item.viajeId === viajeSeleccionado._id &&
-                                  item.asiento === asiento
-                              );
-                              return (
-                                <button
-                                  key={asiento}
-                                  type="button"
-                                  disabled={vendido || enVenta}
-                                  onClick={() => addSeat(viajeSeleccionado, asiento)}
-                                  className={`flex h-11 items-center justify-center rounded-lg border text-sm font-semibold transition ${
-                                    vendido
-                                      ? "cursor-not-allowed border-stone-300 bg-stone-200 text-stone-500"
-                                      : enVenta
-                                        ? "cursor-not-allowed border-amber-400 bg-amber-100 text-amber-900"
-                                        : "border-stone-300 bg-white text-stone-800 hover:border-red-600 hover:bg-red-50"
-                                  }`}
-                                  aria-label={`Asiento ${asiento}${vendido ? " vendido" : enVenta ? " seleccionado" : " disponible"}`}
-                                >
-                                  {asiento}
-                                </button>
-                              );
-                            })}
-                          </div>
-                        )
-                      )}
+                  <div className="w-full overflow-x-auto pb-2">
+                    <div className="flex min-w-max items-center gap-3 rounded-[2rem] border-2 border-stone-300 bg-gradient-to-r from-stone-100 to-white p-4 shadow-inner">
+                      <div className="flex w-20 shrink-0 flex-col items-center justify-center gap-2 rounded-xl border border-red-200 bg-red-50 px-2 py-4 text-center text-xs font-semibold text-stone-700">
+                        <span className="uppercase tracking-wide text-red-800">
+                          Frente
+                        </span>
+                        <span
+                          aria-hidden="true"
+                          className="h-6 w-6 rounded-full border-2 border-stone-400"
+                        />
+                        <span>Conductor</span>
+                      </div>
+                      <div
+                        className="grid gap-x-2 gap-y-1"
+                        style={{
+                          gridTemplateColumns: `repeat(${Math.ceil(asientosViaje.capacidad / 4)}, minmax(2.75rem, 2.75rem))`,
+                          gridTemplateRows: "repeat(2, 2.75rem) 1rem repeat(2, 2.75rem)",
+                        }}
+                      >
+                        {Array.from(
+                          { length: asientosViaje.capacidad },
+                          (_, index) => index + 1
+                        ).map((asiento) => {
+                          const vendido = asientosViaje.asientosVendidos.includes(asiento);
+                          const tarifa = tarifaParaAsiento(
+                            asiento,
+                            viajeSeleccionado.tarifasServicio,
+                            viajeSeleccionado.precioPasaje,
+                          );
+                          const enVenta = items.some(
+                            (item) =>
+                              item.viajeId === viajeSeleccionado._id &&
+                              item.asiento === asiento
+                          );
+                          const pasajeroEnViaje = items.some(
+                            (item) => item.viajeId === viajeSeleccionado._id
+                          );
+                          return (
+                            <button
+                              key={asiento}
+                              type="button"
+                              disabled={vendido || enVenta || pasajeroEnViaje}
+                              onClick={() => addSeat(viajeSeleccionado, asiento)}
+                              style={{
+                                gridColumn: Math.floor((asiento - 1) / 4) + 1,
+                                gridRow: [1, 2, 4, 5][(asiento - 1) % 4],
+                              }}
+                              className={`flex h-11 w-11 items-center justify-center rounded-xl border text-sm font-bold shadow-sm transition ${
+                                vendido
+                                  ? "cursor-not-allowed border-stone-300 bg-stone-200 text-stone-500"
+                                  : enVenta || pasajeroEnViaje
+                                    ? "cursor-not-allowed border-amber-400 bg-amber-100 text-amber-900"
+                                    : "border-stone-300 bg-white text-stone-800 hover:border-red-600 hover:bg-red-50"
+                              }`}
+                              aria-label={`Asiento ${asiento}${tarifa ? `, servicio ${tarifa.nombre}, ${tarifa.precio.toLocaleString("es-BO", { style: "currency", currency: "BOB" })}` : ""}${vendido ? " vendido" : enVenta ? " seleccionado" : pasajeroEnViaje ? " no disponible, el pasajero ya tiene un asiento en esta salida" : " disponible"}`}
+                              title={tarifa ? `${tarifa.nombre} · ${tarifa.precio.toLocaleString("es-BO", { style: "currency", currency: "BOB" })}` : `Asiento ${asiento}`}
+                            >
+                              {asiento}
+                            </button>
+                          );
+                        })}
+                      </div>
                     </div>
                     <div className="mt-4 flex flex-wrap gap-4 text-xs text-stone-600">
                       <span className="flex items-center gap-2">
@@ -711,11 +752,14 @@ export default function NuevaFacturaVentaPage() {
                       </span>
                       <span className="flex items-center gap-2">
                         <i className="h-3 w-3 rounded border border-amber-400 bg-amber-100" />
-                        En esta venta
+                        En esta venta / pasajero ya asignado
                       </span>
                       <span className="flex items-center gap-2">
                         <i className="h-3 w-3 rounded border border-stone-300 bg-stone-200" />
                         Vendido
+                      </span>
+                      <span className="text-stone-500">
+                        Distribución referencial 2 + 2; puede variar según la unidad.
                       </span>
                     </div>
                   </div>
@@ -734,7 +778,7 @@ export default function NuevaFacturaVentaPage() {
                           className="flex items-center justify-between rounded-lg bg-red-50 px-3 py-2"
                         >
                           <span className="font-medium text-stone-800">
-                            Asiento {item.asiento}
+                            Asiento {item.asiento} · {item.servicioNombre}
                           </span>
                           <span className="text-stone-600">
                             {item.precioUnitario.toLocaleString("es-BO", {
@@ -762,9 +806,7 @@ export default function NuevaFacturaVentaPage() {
             <thead className="bg-[#faf9f7] text-[#78716c]">
               <tr>
                 <th className="p-2 text-left">Ruta y asiento</th>
-                <th className="p-2 text-right">Base</th>
-                <th className="p-2 text-right">Chofer</th>
-                <th className="p-2 text-right">Total</th>
+                <th className="p-2 text-right">Precio (IVA incluido)</th>
                 <th></th>
               </tr>
             </thead>
@@ -772,18 +814,6 @@ export default function NuevaFacturaVentaPage() {
               {items.map((i, idx) => (
                 <tr key={idx} className="border-t border-[#e7e5e4]">
                   <td className="p-2">{i.descripcion}</td>
-                  <td className="p-2 text-right">
-                    {i.base.toLocaleString("es-BO", {
-                      style: "currency",
-                      currency: "BOB",
-                    })}
-                  </td>
-                  <td className="p-2 text-right text-green-800">
-                    {i.comisionChofer.toLocaleString("es-BO", {
-                      style: "currency",
-                      currency: "BOB",
-                    })}
-                  </td>
                   <td className="p-2 text-right text-stone-900 font-semibold">
                     {i.subtotal.toLocaleString("es-BO", {
                       style: "currency",
@@ -805,7 +835,7 @@ export default function NuevaFacturaVentaPage() {
               {items.length === 0 && (
                 <tr>
                   <td
-                    colSpan={5}
+                    colSpan={3}
                     className="text-center py-4 text-stone-600 italic"
                   >
                     No hay ítems agregados.
@@ -819,7 +849,7 @@ export default function NuevaFacturaVentaPage() {
         {/* TOTALES */}
         <div className="bg-[#f5f5f4] rounded-xl border border-[#e7e5e4] p-4 space-y-1 text-sm">
           <div className="flex justify-between">
-            <span>Subtotal:</span>
+            <span>Precio de pasajes (IVA incluido):</span>
             <span>
               {subtotal.toLocaleString("es-BO", {
                 style: "currency",
@@ -828,7 +858,7 @@ export default function NuevaFacturaVentaPage() {
             </span>
           </div>
           <div className="flex justify-between text-stone-600">
-            <span>IVA (13%):</span>
+            <span>IVA incluido (13%):</span>
             <span>
               {iva.toLocaleString("es-BO", {
                 style: "currency",
@@ -837,7 +867,7 @@ export default function NuevaFacturaVentaPage() {
             </span>
           </div>
           <div className="flex justify-between text-lg font-semibold text-stone-800 pt-1">
-            <span>Total:</span>
+            <span>Total a cobrar:</span>
             <span>
               {total.toLocaleString("es-BO", {
                 style: "currency",
@@ -846,6 +876,9 @@ export default function NuevaFacturaVentaPage() {
             </span>
           </div>
         </div>
+        <p className="text-xs leading-5 text-stone-500">
+          El precio configurado ya es final: no se suma la comisión del chofer ni el IVA por encima. Este sistema registra comprobantes internos; no emite facturas fiscales del SIAT.
+        </p>
 
         {/* GUARDAR */}
         <div className="flex justify-end pt-4">

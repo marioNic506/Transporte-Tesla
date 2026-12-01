@@ -102,8 +102,8 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
         />
       )}
       <div className="flex min-h-screen flex-col bg-[#faf9f7]">
-        <header className="relative flex items-center justify-between border-b border-[#e7e5e4] bg-white px-6 py-4 shadow-sm print:hidden">
-          <div className="absolute inset-x-0 top-0 h-1 bg-[#c62828]" />
+        <header className="sticky top-0 z-30 flex items-center justify-between border-b border-white/70 bg-white/85 px-6 py-4 shadow-sm backdrop-blur-xl print:hidden">
+          <div className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-[#c62828] via-red-500 to-amber-400" />
           <div className="flex items-center gap-3">
             <button
               type="button"
@@ -128,8 +128,10 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
             <p className="text-xs capitalize text-stone-500">{user.role}</p>
           </div>
         </header>
-        <main className="flex-1 overflow-y-auto bg-[#faf9f7] p-6 print:overflow-visible print:bg-white print:p-0">
-          {children}
+        <main className="app-main flex-1 overflow-y-auto p-6 print:overflow-visible print:bg-white print:p-0">
+          <div key={pathname} className="route-enter">
+            {children}
+          </div>
         </main>
       </div>
     </div>

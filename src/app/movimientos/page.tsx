@@ -11,7 +11,11 @@ export default function MovimientosPage() {
 
   const depositos = useQuery(api.depositos.listar) || [];
   const tiposMovimiento = useQuery(api.tipos_movimiento.listar) || [];
-  const todosMovimientos = useQuery(api.movimientos.listarTodos) || [];
+  const movimientosQuery = useQuery(api.movimientos.listarTodos);
+  const todosMovimientos = useMemo(
+    () => movimientosQuery || [],
+    [movimientosQuery]
+  );
 
   const [filtros, setFiltros] = useState({
     depositoId: "",
@@ -23,16 +27,15 @@ export default function MovimientosPage() {
   const [q, setQ] = useState("");
 
   // Normalizador para búsqueda (casefold + sin tildes)
-  const normalize = (v: unknown) =>
+  const normalize = (v: string | undefined) =>
     (v ?? "")
       .toString()
       .toLowerCase()
       .normalize("NFD")
-      // @ts-ignore: unicode regex for diacritics
       .replace(/\p{Diacritic}/gu, "");
 
   const movimientosFiltrados = useMemo(() => {
-    const porSelects = todosMovimientos.filter((m: any) => {
+    const porSelects = todosMovimientos.filter((m) => {
       return (
         (filtros.depositoId ? m.depositoId === filtros.depositoId : true) &&
         (filtros.tipoMovimientoId
@@ -49,7 +52,7 @@ export default function MovimientosPage() {
     if (!q) return porSelects;
 
     const nq = normalize(q);
-    return porSelects.filter((m: any) => {
+    return porSelects.filter((m) => {
       const comprobante = normalize(m.tipoComprobante?.nombre);
       const movimiento = normalize(m.tipoMovimiento?.nombre);
       const depositoNom = normalize(m.deposito?.nombre);
@@ -95,7 +98,7 @@ export default function MovimientosPage() {
             }
           >
             <option value="">Todos los depósitos</option>
-            {depositos.map((d: any) => (
+            {depositos.map((d) => (
               <option key={d._id} value={d._id}>
                 {d.nombre}
               </option>
@@ -111,7 +114,7 @@ export default function MovimientosPage() {
             }
           >
             <option value="">Todos los movimientos</option>
-            {tiposMovimiento.map((tm: any) => (
+            {tiposMovimiento.map((tm) => (
               <option key={tm._id} value={tm._id}>
                 {tm.nombre} ({tm.ingreso_egreso})
               </option>
@@ -181,7 +184,7 @@ export default function MovimientosPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-[#e7e5e4]">
-              {movimientosFiltrados.map((m: any) => (
+              {movimientosFiltrados.map((m) => (
                 <tr key={m._id} className="hover:bg-[#fef2f2] transition">
                   <td className="px-4 py-3 text-white font-medium">
                     {m.tipoComprobante?.nombre ?? "-"}

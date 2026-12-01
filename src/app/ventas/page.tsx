@@ -98,7 +98,7 @@ export default function VentasPage() {
             </tr>
           </thead>
           <tbody>
-            {facturas.map((f: any) => (
+            {facturas.map((f) => (
               <tr
                 key={f._id}
                 className="border-t border-[#d8ecec] dark:border-[#e7e5e4] hover:bg-[#eefafa] dark:hover:bg-[#fef2f2] transition"
@@ -107,7 +107,7 @@ export default function VentasPage() {
                   {f.numero}
                 </td>
                 <td className="p-3 text-[#1a3b47] dark:text-[#44403c]">
-                  {f.clienteNombre}
+                  {f.clienteRazonSocial || f.clienteAlias}
                 </td>
                 <td className="p-3 text-[#1a3b47] dark:text-[#44403c]">
                   {f.fecha}
@@ -129,7 +129,21 @@ export default function VentasPage() {
 
 /* ---------- COMPONENTES ---------- */
 
-function KpiCard({ icon: Icon, color, label, value, subtitle, trend }: any) {
+function KpiCard({
+  icon: Icon,
+  color,
+  label,
+  value,
+  subtitle,
+  trend,
+}: {
+  icon: import("lucide-react").LucideIcon;
+  color: string;
+  label: string;
+  value: number | string;
+  subtitle?: string;
+  trend: string;
+}) {
   const TrendIcon =
     trend === "up" ? (
       <ArrowUpRight className="text-green-500" size={18} />
@@ -172,7 +186,7 @@ function KpiCard({ icon: Icon, color, label, value, subtitle, trend }: any) {
 }
 
 function EstadoPill({ estado }: { estado: string }) {
-  const map: any = {
+  const map: Record<string, string> = {
     PAGADA:
       "bg-green-100 text-green-800 dark:bg-green-800/30 dark:text-green-300",
     PAGADA_SIMULADA:

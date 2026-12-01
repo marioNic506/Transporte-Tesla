@@ -6,16 +6,17 @@ import { api } from "../../../../../convex/_generated/api";
 import { ArrowLeft, Save } from "lucide-react";
 import Link from "next/link";
 import { useState, useEffect } from "react";
+import type { ReactNode } from "react";
+import type { Id } from "../../../../../convex/_generated/dataModel";
 
 export default function EditarMantenimientoPage() {
-  const { id } = useParams<{ id: string }>();
+  const { id } = useParams<{ id: Id<"mantenimientos"> }>();
   const router = useRouter();
 
   // 🩹 se agrega {} como segundo argumento
   const mantenimientos = useQuery(api.mantenimientos.listar, {}) ?? [];
-  const actual = mantenimientos.find((m: any) => m._id === id);
+  const actual = mantenimientos.find((m) => m._id === id);
 
-  const vehiculos = useQuery(api.vehiculos.listar, {}) ?? [];
   const actualizar = useMutation(api.mantenimientos.actualizar);
 
   // ✅ costo acepta string o number (permite cálculos posteriores)
@@ -25,7 +26,7 @@ export default function EditarMantenimientoPage() {
     fecha: string;
     costo: string | number;
     descripcion: string;
-    estado: string;
+    estado: "PENDIENTE" | "EN_CURSO" | "FINALIZADO";
   }>({
     vehiculoId: "",
     tipo: "",
@@ -63,7 +64,7 @@ export default function EditarMantenimientoPage() {
       fecha: form.fecha,
       costo: form.costo ? Number(form.costo) : undefined, // ✅ envío numérico
       descripcion: form.descripcion,
-      estado: form.estado as any,
+      estado: form.estado,
     });
     alert("✅ Mantenimiento actualizado correctamente");
     router.push("/mantenimientos");
@@ -92,7 +93,12 @@ export default function EditarMantenimientoPage() {
           <Field label="Vehículo">
             <select
               value={form.vehiculoId}
-              onChange={(e) => setForm({ ...form, vehiculoId: e.target.value })}
+              onChange={(e) =>
+                setForm({
+                  ...form,
+                  vehiculoId: e.target.value,
+                })
+              }
               className="bg-[#f5f5f4] text-stone-800 rounded-lg p-2 w-full"
               disabled
             >
@@ -141,7 +147,15 @@ export default function EditarMantenimientoPage() {
         <Field label="Estado">
           <select
             value={form.estado}
-            onChange={(e) => setForm({ ...form, estado: e.target.value })}
+            onChange={(e) =>
+              setForm({
+                ...form,
+                estado: e.target.value as
+                  | "PENDIENTE"
+                  | "EN_CURSO"
+                  | "FINALIZADO",
+              })
+            }
             className="bg-[#f5f5f4] text-stone-800 rounded-lg p-2 w-full"
           >
             <option value="PENDIENTE">Pendiente</option>
@@ -163,7 +177,7 @@ export default function EditarMantenimientoPage() {
 }
 
 /* ---------- COMPONENTE REUTILIZABLE ---------- */
-function Field({ label, children }: any) {
+function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="flex flex-col gap-1">
       <label className="text-sm text-[#78716c]">{label}</label>

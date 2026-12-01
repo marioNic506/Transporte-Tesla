@@ -2,8 +2,10 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import type { ReactNode } from "react";
 import { useMutation, useQuery } from "convex/react";
 import { api } from "../../../../convex/_generated/api";
+import type { Id } from "../../../../convex/_generated/dataModel";
 import { ArrowLeft, Save } from "lucide-react";
 import Link from "next/link";
 
@@ -12,7 +14,14 @@ export default function NuevoMantenimientoPage() {
   const crear = useMutation(api.mantenimientos.crear);
   const vehiculos = useQuery(api.vehiculos.listar) ?? [];
 
-  const [form, setForm] = useState({
+  const [form, setForm] = useState<{
+    vehiculoId: Id<"vehiculos"> | "";
+    tipo: string;
+    fecha: string;
+    costo: string;
+    descripcion: string;
+    estado: "PENDIENTE" | "EN_CURSO" | "FINALIZADO";
+  }>({
     vehiculoId: "",
     tipo: "",
     fecha: "",
@@ -29,12 +38,12 @@ export default function NuevoMantenimientoPage() {
     }
 
     await crear({
-      vehiculoId: form.vehiculoId as any,
+      vehiculoId: form.vehiculoId,
       tipo: form.tipo,
       fecha: form.fecha,
       costo: form.costo ? Number(form.costo) : undefined,
       descripcion: form.descripcion,
-      estado: form.estado as any,
+      estado: form.estado,
     });
 
     alert("✅ Mantenimiento creado correctamente");
@@ -59,11 +68,16 @@ export default function NuevoMantenimientoPage() {
           <Field label="Vehículo *">
             <select
               value={form.vehiculoId}
-              onChange={(e) => setForm({ ...form, vehiculoId: e.target.value })}
+              onChange={(e) =>
+                setForm({
+                  ...form,
+                  vehiculoId: e.target.value as Id<"vehiculos"> | "",
+                })
+              }
               className="bg-[#f5f5f4] text-stone-800 rounded-lg p-2 w-full focus:ring-2 focus:ring-[#c62828]"
             >
               <option value="">Seleccionar...</option>
-              {vehiculos.map((v: any) => (
+              {vehiculos.map((v) => (
                 <option key={v._id} value={v._id}>
                   {v.nombre}
                 </option>
@@ -115,7 +129,15 @@ export default function NuevoMantenimientoPage() {
         <Field label="Estado">
           <select
             value={form.estado}
-            onChange={(e) => setForm({ ...form, estado: e.target.value })}
+            onChange={(e) =>
+              setForm({
+                ...form,
+                estado: e.target.value as
+                  | "PENDIENTE"
+                  | "EN_CURSO"
+                  | "FINALIZADO",
+              })
+            }
             className="bg-[#f5f5f4] text-stone-800 rounded-lg p-2 w-full focus:ring-2 focus:ring-[#c62828]"
           >
             <option value="PENDIENTE">Pendiente</option>
@@ -136,7 +158,7 @@ export default function NuevoMantenimientoPage() {
   );
 }
 
-function Field({ label, children }: any) {
+function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="flex flex-col gap-1">
       <label className="text-sm text-[#78716c]">{label}</label>

@@ -31,6 +31,7 @@ export default function EditarVehiculoPage() {
     patente: string;
     tipo: string;
     capacidad: string;
+    asientosPiso1: string;
     anio: string;
     descripcion: string;
     caracteristicas: string;
@@ -41,6 +42,7 @@ export default function EditarVehiculoPage() {
     patente: "",
     tipo: "",
     capacidad: "",
+    asientosPiso1: "",
     anio: "",
     descripcion: "",
     caracteristicas: "",
@@ -58,6 +60,11 @@ export default function EditarVehiculoPage() {
         patente: v.patente ?? "",
         tipo: v.tipoVehiculoId ? String(v.tipoVehiculoId) : "", // ✅ corregido
         capacidad: v.capacidad ? String(v.capacidad) : "",
+        asientosPiso1: v.asientosPiso1
+          ? String(v.asientosPiso1)
+          : v.capacidad && v.capacidad > 1
+            ? String(Math.ceil(v.capacidad / 2))
+            : "",
         anio: v.anio ? String(v.anio) : "",
         descripcion: v.descripcion ?? "",
         caracteristicas: v.caracteristicas?.join("\n") ?? "",
@@ -76,6 +83,20 @@ export default function EditarVehiculoPage() {
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError("");
+    const capacidadBus = Number(form.capacidad);
+    const asientosInferiores = Number(form.asientosPiso1);
+    if (
+      !Number.isInteger(capacidadBus) ||
+      capacidadBus < 2 ||
+      !Number.isInteger(asientosInferiores) ||
+      asientosInferiores < 1 ||
+      asientosInferiores >= capacidadBus
+    ) {
+      setError(
+        "Registra una capacidad de al menos dos asientos y una cantidad válida para el piso inferior."
+      );
+      return;
+    }
     const imagenesSubidas: Id<"_storage">[] = [];
     try {
       const fotoExteriorStorageId = fotoExterior
@@ -97,6 +118,8 @@ export default function EditarVehiculoPage() {
           ? (form.tipo as Id<"tipos_vehiculo">)
           : v!.tipoVehiculoId,
         capacidad: form.capacidad ? Number(form.capacidad) : undefined,
+        pisos: 2,
+        asientosPiso1: Number(form.asientosPiso1),
         anio: form.anio ? Number(form.anio) : undefined,
         descripcion: form.descripcion.trim(),
         caracteristicas: form.caracteristicas
@@ -216,7 +239,28 @@ export default function EditarVehiculoPage() {
             {tipos.length > 0 ? (
               <select
                 value={form.tipo}
-                onChange={(e) => setForm({ ...form, tipo: e.target.value })}
+                onChange={(event) => {
+                  const tipoId = event.target.value;
+                  const tipo = tipos.find((item) => String(item._id) === tipoId);
+                  const nombreTipoNormalizado = tipo?.nombre
+                    .normalize("NFD")
+                    .replace(/[\u0300-\u036f]/g, "")
+                    .toUpperCase() ?? "";
+                  const asientosCama = Number(
+                    nombreTipoNormalizado.match(/\b(\d+)\s*CAMA\b/)?.[1],
+                  );
+                  setForm((current) => ({
+                    ...current,
+                    tipo: tipoId,
+                    asientosPiso1:
+                      Number.isInteger(asientosCama) && asientosCama > 0
+                        ? String(asientosCama)
+                        : current.asientosPiso1 ||
+                          (current.capacidad
+                            ? String(Math.ceil(Number(current.capacidad) / 2))
+                            : ""),
+                  }));
+                }}
                 className="w-full px-4 py-2 rounded-lg border border-[#d6d3d1] bg-[#ffffff] text-[#292524] focus:ring-2 focus:ring-[#c62828]"
               >
                 <option value="">Seleccionar tipo...</option>
@@ -237,13 +281,52 @@ export default function EditarVehiculoPage() {
           <Field label="Asientos del bus">
             <input
               type="number"
-              min="1"
+              min="2"
               step="1"
               value={form.capacidad}
-              onChange={(e) => setForm({ ...form, capacidad: e.target.value })}
+              required
+              onChange={(event) => {
+                const capacidad = event.target.value;
+                setForm((current) => ({
+                  ...current,
+                  capacidad,
+                  asientosPiso1:
+                    !current.asientosPiso1 && Number(capacidad) > 1
+                      ? String(Math.ceil(Number(capacidad) / 2))
+                      : current.asientosPiso1,
+                }));
+              }}
               placeholder="Ej: 45"
               className="w-full px-4 py-2 rounded-lg border border-[#d6d3d1] bg-[#ffffff] text-[#292524] focus:ring-2 focus:ring-[#c62828] placeholder-stone-500"
             />
+          </Field>
+
+          <Field label="Pisos del bus">
+            <div className="w-full rounded-lg border border-[#d6d3d1] bg-white px-4 py-2 font-semibold text-[#292524]">
+              Dos pisos
+            </div>
+            <span className="text-xs text-stone-500">
+              La flota se configura con dos pisos. La numeración comienza en el piso inferior y continúa en el superior.
+            </span>
+          </Field>
+
+          <Field label="Asientos en el piso inferior">
+            <input
+              type="number"
+              min="1"
+              max={Number(form.capacidad) > 1 ? Number(form.capacidad) - 1 : undefined}
+              step="1"
+              value={form.asientosPiso1}
+              onChange={(event) =>
+                setForm({ ...form, asientosPiso1: event.target.value })
+              }
+              placeholder="Ej: 12"
+              required
+              className="w-full rounded-lg border border-[#d6d3d1] bg-white px-4 py-2 text-[#292524]"
+            />
+            <span className="text-xs text-stone-500">
+              Los demás asientos se mostrarán en el piso superior.
+            </span>
           </Field>
 
           <Field label="Año de fabricación">
@@ -287,6 +370,9 @@ export default function EditarVehiculoPage() {
               onChange={(e) => setFotoExterior(e.target.files?.[0] ?? null)}
               className="w-full rounded-lg border border-stone-300 bg-white px-4 py-2 text-stone-800"
             />
+            <span className="text-xs text-stone-500">
+              Se mostrará a los clientes al consultar esta salida.
+            </span>
           </Field>
 
           <Field label="Reemplazar foto interior">
@@ -299,6 +385,9 @@ export default function EditarVehiculoPage() {
               onChange={(e) => setFotoInterior(e.target.files?.[0] ?? null)}
               className="w-full rounded-lg border border-stone-300 bg-white px-4 py-2 text-stone-800"
             />
+            <span className="text-xs text-stone-500">
+              Se mostrará a los clientes al consultar esta salida.
+            </span>
           </Field>
 
           <Field label="Estado">

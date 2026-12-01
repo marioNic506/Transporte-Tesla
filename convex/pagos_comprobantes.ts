@@ -1,5 +1,6 @@
 import { adminQuery as query } from "./authz";
 import { v } from "convex/values";
+import type { Doc } from "./_generated/dataModel";
 
 /* ========================================================
    📄 LISTAR PAGOS (muestra proveedor, medio, importe, facturas)
@@ -55,12 +56,14 @@ export const obtener = query({
     const proveedor = await ctx.db.get(pago.proveedorId);
 
     // 🧩 Traer facturas asociadas
-    let facturas: any[] = [];
+    let facturas: Doc<"comprobantes_prov">[] = [];
     if (pago.facturasIds && pago.facturasIds.length > 0) {
       const fetched = await Promise.all(
         pago.facturasIds.map((fid) => ctx.db.get(fid))
       );
-      facturas = fetched.filter(Boolean);
+      facturas = fetched.filter(
+        (factura): factura is Doc<"comprobantes_prov"> => factura !== null
+      );
     }
 
     // ✅ Devolvemos campos adicionales para el frontend

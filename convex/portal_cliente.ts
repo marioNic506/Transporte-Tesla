@@ -2,6 +2,37 @@ import { getAuthUserId } from "@convex-dev/auth/server";
 import { ConvexError, v } from "convex/values";
 import { customerMutation, customerQuery } from "./authz";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
+import { calcularTotalesPasajes } from "./lib/ticketTotals";
+import { resolveVehicleSeatLayout } from "./lib/vehicleSeatLayout";
+import {
+  precioMinimoServicio,
+  sugerirClasesServicio,
+  tarifaParaAsiento,
+} from "./lib/serviceFares";
+
+function normalizeDocument(documento: string) {
+  return documento.replace(/\D/g, "");
+}
+
+const passengerRelationships = new Set([
+  "Yo mismo/a",
+  "Hijo",
+  "Hija",
+  "Padre",
+  "Madre",
+  "Abuelo",
+  "Abuela",
+  "Hermano",
+  "Hermana",
+  "Tío",
+  "Tía",
+  "Sobrino",
+  "Sobrina",
+  "Nieto",
+  "Nieta",
+  "Pareja",
+  "Otro",
+]);
 
 async function getCustomerProfile(ctx: QueryCtx | MutationCtx) {
   const userId = await getAuthUserId(ctx);
@@ -28,10 +59,7 @@ export const crearPerfil = customerMutation({
     alias: v.optional(v.string()),
     documento: v.string(),
     telefono: v.string(),
-    direccion: v.string(),
-    provincia: v.optional(v.string()),
-    ciudad: v.optional(v.string()),
-    codigoPostal: v.optional(v.string()),
+    direccion: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
     const { userId, customer } = await getCustomerProfile(ctx);
@@ -41,16 +69,12 @@ export const crearPerfil = customerMutation({
     const documento = args.documento.replace(/\D/g, "");
     const telefono = args.telefono.trim();
     const alias = args.alias?.trim() ?? "";
-    const direccion = args.direccion.trim();
-    const provincia = args.provincia?.trim() ?? "";
-    const ciudad = args.ciudad?.trim() ?? "";
-    const codigoPostal = args.codigoPostal?.trim() ?? "";
+    const direccion = args.direccion?.trim() ?? "";
     if (nombre.length < 2) throw new ConvexError("Ingresa tu nombre completo.");
     if (documento.length < 5 || documento.length > 15) {
       throw new ConvexError("El documento debe tener entre 5 y 15 dígitos.");
     }
     if (!telefono) throw new ConvexError("Ingresa un teléfono de contacto.");
-    if (!direccion) throw new ConvexError("Ingresa tu dirección.");
 
     const existente = await ctx.db
       .query("clientes_ventas")
@@ -89,10 +113,6 @@ export const crearPerfil = customerMutation({
         userId,
         alias: alias || existente.alias || "",
         razonSocial: nombre,
-        direccion,
-        provincia,
-        ciudad,
-        codigoPostal,
         telefono,
         email,
         actualizadoEn: Date.now(),
@@ -106,9 +126,6 @@ export const crearPerfil = customerMutation({
       alias,
       cuit: documento,
       direccion,
-      provincia,
-      ciudad,
-      codigoPostal,
       telefono,
       email,
       estado: "ACTIVO",
@@ -145,25 +162,48 @@ export const salidasDisponibles = customerQuery({
         !vehicle ||
         vehicle.estado !== "OPERATIVO" ||
         !Number.isInteger(vehicle.capacidad) ||
-        !vehicle.capacidad
+        !vehicle.capacidad ||
+        vehicle.capacidad < 2
       ) {
         continue;
       }
 
-      const [sold, type, driver] = await Promise.all([
+      const [
+        sold,
+        type,
+        driver,
+        fotoExteriorUrl,
+        fotoInteriorUrl,
+      ] = await Promise.all([
         ctx.db
           .query("pasajes")
           .withIndex("byViaje", (q) => q.eq("viajeId", viaje._id))
           .collect(),
         ctx.db.get(vehicle.tipoVehiculoId),
         ctx.db.get(viaje.choferId),
+        vehicle.fotoExteriorStorageId
+          ? ctx.storage.getUrl(vehicle.fotoExteriorStorageId)
+          : null,
+        vehicle.fotoInteriorStorageId
+          ? ctx.storage.getUrl(vehicle.fotoInteriorStorageId)
+          : null,
       ]);
-      const base =
-        viaje.precioPasaje && viaje.precioPasaje > 0
-          ? viaje.precioPasaje
-          : 0;
-      const subtotal = base * 1.1;
-      const total = subtotal * 1.13;
+      const vehicleTypeName = type?.nombre ?? "Bus";
+      const precioLegado = viaje.precioPasaje ?? 0;
+      const tarifasServicio =
+        viaje.tarifasServicio ??
+        sugerirClasesServicio(
+          vehicle.capacidad,
+          vehicleTypeName,
+          vehicle.asientosPiso1,
+        ).map((clase) => ({ ...clase, precio: precioLegado }));
+      const base = precioMinimoServicio(tarifasServicio, precioLegado);
+      const { total } = calcularTotalesPasajes(base);
+      const seatLayout = resolveVehicleSeatLayout(
+        vehicle.capacidad,
+        vehicle.asientosPiso1,
+        vehicleTypeName,
+      );
 
       salidas.push({
         _id: viaje._id,
@@ -172,10 +212,15 @@ export const salidasDisponibles = customerQuery({
         fecha: viaje.fecha!,
         horaSalida: viaje.horaSalida!,
         precioPasaje: base,
+        tarifasServicio,
         capacidad: vehicle.capacidad,
+        pisos: seatLayout.floors,
+        asientosPiso1: seatLayout.lowerFloorSeats,
         asientosOcupados: sold.map((pasaje) => pasaje.asiento),
-        tipoVehiculoNombre: type?.nombre ?? "Bus",
+        tipoVehiculoNombre: vehicleTypeName,
         vehiculoNombre: vehicle.nombre,
+        fotoExteriorUrl,
+        fotoInteriorUrl,
         choferNombre:
           driver?.estado === "ACTIVO"
             ? `${driver.nombre} ${driver.apellido}`.trim()
@@ -242,15 +287,9 @@ export const reservarAsiento = customerMutation({
     pasajeros: v.array(
       v.object({
         asiento: v.number(),
-        alias: v.optional(v.string()),
         nombre: v.string(),
+        parentesco: v.string(),
         documento: v.string(),
-        telefono: v.string(),
-        direccion: v.string(),
-        email: v.optional(v.string()),
-        provincia: v.optional(v.string()),
-        ciudad: v.optional(v.string()),
-        codigoPostal: v.optional(v.string()),
       })
     ),
   },
@@ -289,12 +328,25 @@ export const reservarAsiento = customerMutation({
     }
 
     const selectedSeats = new Set<number>();
+    const passengerDocuments = new Set<string>();
+    const existingPassengers = await ctx.db
+      .query("pasajes")
+      .withIndex("byViaje", (q) => q.eq("viajeId", viajeId))
+      .collect();
+    const existingPassengerDocuments = new Set(
+      await Promise.all(
+        existingPassengers.map(async (pasaje) => {
+          const documento =
+            pasaje.pasajeroDocumento ||
+            (await ctx.db.get(pasaje.clienteId))?.cuit ||
+            "";
+          return normalizeDocument(documento);
+        })
+      )
+    );
     for (const pasajero of pasajeros) {
       const nombre = pasajero.nombre.trim();
-      const documento = pasajero.documento.replace(/\D/g, "");
-      const telefono = pasajero.telefono.trim();
-      const direccion = pasajero.direccion.trim();
-      const email = pasajero.email?.trim() ?? "";
+      const documento = normalizeDocument(pasajero.documento);
       if (!Number.isInteger(pasajero.asiento) || pasajero.asiento < 1 || pasajero.asiento > vehicle.capacidad) {
         throw new ConvexError("Uno de los asientos seleccionados no es válido.");
       }
@@ -304,15 +356,24 @@ export const reservarAsiento = customerMutation({
       if (nombre.length < 2) {
         throw new ConvexError("Ingresa el nombre de cada pasajero.");
       }
+      if (!passengerRelationships.has(pasajero.parentesco)) {
+        throw new ConvexError("Selecciona el parentesco de cada pasajero.");
+      }
       if (documento.length < 5 || documento.length > 15) {
         throw new ConvexError("Cada documento debe tener entre 5 y 15 dígitos.");
       }
-      if (!telefono) throw new ConvexError("Ingresa el teléfono de cada pasajero.");
-      if (!direccion) throw new ConvexError("Ingresa la dirección de cada pasajero.");
-      if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-        throw new ConvexError("Uno de los correos electrónicos no es válido.");
+      if (passengerDocuments.has(documento)) {
+        throw new ConvexError(
+          "Cada persona solo puede ocupar un asiento en la misma salida. Revisa los documentos ingresados."
+        );
+      }
+      if (existingPassengerDocuments.has(documento)) {
+        throw new ConvexError(
+          "Esta persona ya tiene un asiento reservado para esta salida."
+        );
       }
       selectedSeats.add(pasajero.asiento);
+      passengerDocuments.add(documento);
 
       const existingSeat = await ctx.db
         .query("pasajes")
@@ -325,17 +386,35 @@ export const reservarAsiento = customerMutation({
       }
     }
 
-    const precioPasaje = viaje.precioPasaje;
-    if (!precioPasaje || precioPasaje <= 0) {
-      throw new ConvexError(
-        "El precio por pasaje de esta salida aún no está configurado. Contacta a la empresa."
+    const tipoVehiculo = await ctx.db.get(vehicle.tipoVehiculoId);
+    const tarifasServicio =
+      viaje.tarifasServicio ??
+      sugerirClasesServicio(
+        vehicle.capacidad,
+        tipoVehiculo?.nombre ?? "Bus",
+        vehicle.asientosPiso1,
+      ).map((clase) => ({
+        ...clase,
+        precio: viaje.precioPasaje ?? 0,
+      }));
+    const boletos = pasajeros.map((pasajero) => {
+      const tarifa = tarifaParaAsiento(
+        pasajero.asiento,
+        tarifasServicio,
+        viaje.precioPasaje,
       );
-    }
-
-    const precioUnitario = precioPasaje * 1.1;
-    const subtotal = precioUnitario * pasajeros.length;
-    const iva = subtotal * 0.13;
-    const total = subtotal + iva;
+      if (!tarifa || !Number.isFinite(tarifa.precio) || tarifa.precio <= 0) {
+        throw new ConvexError(
+          `No hay una tarifa configurada para el asiento ${pasajero.asiento}. Contacta a la empresa.`,
+        );
+      }
+      return { pasajero, tarifa };
+    });
+    const subtotal = boletos.reduce(
+      (total, boleto) => total + boleto.tarifa.precio,
+      0,
+    );
+    const { iva, total } = calcularTotalesPasajes(subtotal);
     const invoices = await ctx.db.query("facturas_ventas").collect();
     const latestNumber = invoices.reduce((latest, invoice) => {
       const suffix = invoice.numero.startsWith("PT01")
@@ -353,32 +432,19 @@ export const reservarAsiento = customerMutation({
       minute: "2-digit",
       hourCycle: "h23",
     }).format(new Date());
-    const items = pasajeros.map((pasajero) => {
-      const alias = pasajero.alias?.trim() ?? "";
+    const items = boletos.map(({ pasajero, tarifa }) => {
       const nombre = pasajero.nombre.trim();
       const documento = pasajero.documento.replace(/\D/g, "");
-      const telefono = pasajero.telefono.trim();
-      const direccion = pasajero.direccion.trim();
-      const email = pasajero.email?.trim().toLowerCase() ?? "";
-      const provincia = pasajero.provincia?.trim() ?? "";
-      const ciudad = pasajero.ciudad?.trim() ?? "";
-      const codigoPostal = pasajero.codigoPostal?.trim() ?? "";
       return {
         viajeId,
-        descripcion: `${viaje.origen} → ${viaje.destino} · Asiento ${pasajero.asiento} · ${nombre}`,
+        descripcion: `${viaje.origen} → ${viaje.destino} · ${tarifa.nombre} · Asiento ${pasajero.asiento} · ${nombre}`,
         cantidad: 1,
-        precioUnitario,
-        subtotal: precioUnitario,
+        precioUnitario: tarifa.precio,
+        subtotal: tarifa.precio,
         asiento: pasajero.asiento,
-        ...(alias ? { pasajeroAlias: alias } : {}),
         pasajeroNombre: nombre,
+        pasajeroParentesco: pasajero.parentesco,
         pasajeroDocumento: documento,
-        pasajeroTelefono: telefono,
-        pasajeroDireccion: direccion,
-        ...(email ? { pasajeroEmail: email } : {}),
-        ...(provincia ? { pasajeroProvincia: provincia } : {}),
-        ...(ciudad ? { pasajeroCiudad: ciudad } : {}),
-        ...(codigoPostal ? { pasajeroCodigoPostal: codigoPostal } : {}),
       };
     });
 
@@ -404,25 +470,9 @@ export const reservarAsiento = customerMutation({
           asiento: pasajero.asiento,
           facturaId,
           clienteId: customer._id,
-          ...(pasajero.alias?.trim()
-            ? { pasajeroAlias: pasajero.alias.trim() }
-            : {}),
           pasajeroNombre: pasajero.nombre.trim(),
+          pasajeroParentesco: pasajero.parentesco,
           pasajeroDocumento: pasajero.documento.replace(/\D/g, ""),
-          pasajeroTelefono: pasajero.telefono.trim(),
-          pasajeroDireccion: pasajero.direccion.trim(),
-          ...(pasajero.email?.trim()
-            ? { pasajeroEmail: pasajero.email.trim().toLowerCase() }
-            : {}),
-          ...(pasajero.provincia?.trim()
-            ? { pasajeroProvincia: pasajero.provincia.trim() }
-            : {}),
-          ...(pasajero.ciudad?.trim()
-            ? { pasajeroCiudad: pasajero.ciudad.trim() }
-            : {}),
-          ...(pasajero.codigoPostal?.trim()
-            ? { pasajeroCodigoPostal: pasajero.codigoPostal.trim() }
-            : {}),
           creadoEn: Date.now(),
         })
       )
