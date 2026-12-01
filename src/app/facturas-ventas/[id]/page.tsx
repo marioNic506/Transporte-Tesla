@@ -3,15 +3,16 @@
 import { useParams, useRouter } from "next/navigation";
 import { useQuery } from "convex/react";
 import { api } from "../../../../convex/_generated/api";
+import type { Id } from "../../../../convex/_generated/dataModel";
 import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
 
 export default function FacturaDetallePage() {
   const router = useRouter();
-  const { id } = useParams();
-  const factura = useQuery(api.facturas_ventas.listarConCliente)?.find(
-    (f) => f._id === id
-  );
+  const { id } = useParams<{ id: string }>();
+  const factura = useQuery(api.facturas_ventas.obtenerConCliente, {
+    id: id as Id<"facturas_ventas">,
+  });
 
   if (!factura)
     return (

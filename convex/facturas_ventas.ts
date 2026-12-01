@@ -1,6 +1,7 @@
 import { getAuthUserId } from "@convex-dev/auth/server";
 import { staffMutation as mutation, staffQuery as query } from "./authz";
 import { v, ConvexError } from "convex/values";
+import { paginationOptsValidator } from "convex/server";
 import { calcularTotalesPasajes } from "./lib/ticketTotals";
 import {
   sugerirClasesServicio,
@@ -311,6 +312,7 @@ export const crear = mutation({
 /* =========================================================
    📋 LISTAR CON CLIENTE Y DATOS FORMATEADOS
    ========================================================= */
+/** @deprecated Usa listarConClientePaginado para evitar lecturas sin límite. */
 export const listarConCliente = query({
   args: {},
   handler: async (ctx) => {
@@ -341,9 +343,63 @@ export const listarConCliente = query({
   },
 });
 
+export const listarConClientePaginado = query({
+  args: { paginationOpts: paginationOptsValidator },
+  handler: async (ctx, { paginationOpts }) => {
+    const page = await ctx.db
+      .query("facturas_ventas")
+      .order("desc")
+      .paginate(paginationOpts);
+    const enriched = await Promise.all(
+      page.page.map(async (factura) => {
+        const [cliente, vendedor] = await Promise.all([
+          ctx.db.get(factura.clienteId),
+          factura.vendedorId ? ctx.db.get(factura.vendedorId) : null,
+        ]);
+        return {
+          ...factura,
+          clienteRazonSocial: cliente?.razonSocial ?? "—",
+          clienteAlias: cliente?.alias ?? "",
+          clienteCuit: cliente?.cuit ?? "—",
+          vendedorNombre: vendedor?.name ?? vendedor?.email ?? "—",
+          totalFormateado: factura.total.toLocaleString("es-BO", {
+            style: "currency",
+            currency: "BOB",
+          }),
+        };
+      }),
+    );
+    return { ...page, page: enriched };
+  },
+});
+
+export const obtenerConCliente = query({
+  args: { id: v.id("facturas_ventas") },
+  handler: async (ctx, { id }) => {
+    const factura = await ctx.db.get(id);
+    if (!factura) return null;
+    const [cliente, vendedor] = await Promise.all([
+      ctx.db.get(factura.clienteId),
+      factura.vendedorId ? ctx.db.get(factura.vendedorId) : null,
+    ]);
+    return {
+      ...factura,
+      clienteRazonSocial: cliente?.razonSocial ?? "—",
+      clienteAlias: cliente?.alias ?? "",
+      clienteCuit: cliente?.cuit ?? "—",
+      vendedorNombre: vendedor?.name ?? vendedor?.email ?? "—",
+      totalFormateado: factura.total.toLocaleString("es-BO", {
+        style: "currency",
+        currency: "BOB",
+      }),
+    };
+  },
+});
+
 /* =========================================================
    📊 ESTADÍSTICAS DE FACTURAS
    ========================================================= */
+/** @deprecated Usa estadisticasResumen para una consulta acotada. */
 export const estadisticas = query({
   args: {},
   handler: async (ctx) => {
@@ -374,6 +430,38 @@ export const estadisticas = query({
     };
   },
 });
+
+export const estadisticasResumen = query({
+  args: {},
+  handler: async (ctx) => {
+    const muestra = await ctx.db
+      .query("facturas_ventas")
+      .order("desc")
+      .take(501);
+    const facturas = muestra.slice(0, 500);
+    const reales = facturas.filter(
+      (factura) => factura.estado !== "PAGADA_SIMULADA",
+    );
+    const totalFacturado = reales.reduce((total, factura) => total + factura.total, 0);
+
+    return {
+      totalFacturado,
+      emitidas: reales.filter((factura) => factura.estado === "EMITIDA").length,
+      pagadas: reales.filter((factura) => factura.estado === "PAGADA").length,
+      pendientes: reales.filter((factura) => factura.estado === "PENDIENTE").length,
+      vencidas: reales.filter((factura) => factura.estado === "VENCIDA").length,
+      pagosSimulados: facturas.filter(
+        (factura) => factura.estado === "PAGADA_SIMULADA",
+      ).length,
+      totalFormateado: totalFacturado.toLocaleString("es-BO", {
+        style: "currency",
+        currency: "BOB",
+      }),
+      truncado: muestra.length > 500,
+    };
+  },
+});
+
 export const ultimoNumeroPorSucursal = query({
   args: { sucursal: v.string() },
   handler: async (ctx, { sucursal }) => {

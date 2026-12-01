@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useQuery, useMutation } from "convex/react";
+import { usePaginatedQuery, useQuery, useMutation } from "convex/react";
 import { api } from "@convex/_generated/api";
 import { useState, useEffect, type FormEvent } from "react";
 import { ArrowLeft, Save, Loader2, UserPlus } from "lucide-react";
@@ -53,7 +53,15 @@ export default function NuevaFacturaVentaPage() {
   // 🔹 Queries
   const clientesQuery = useQuery(api.clientes_ventas.listar, {});
   const clientes = clientesQuery ?? [];
-  const viajes = useQuery(api.viajes.listarConVehiculoYPrecio) ?? [];
+  const {
+    results: viajes,
+    status: estadoViajes,
+    loadMore: cargarMasViajes,
+  } = usePaginatedQuery(
+    api.viajes.listarConVehiculoYPrecioPaginado,
+    {},
+    { initialNumItems: 50 },
+  );
   const ultimoNumero = useQuery(api.facturas_ventas.ultimoNumeroPorSucursal, {
     sucursal: "PT01",
   });
@@ -666,11 +674,24 @@ export default function NuevaFacturaVentaPage() {
             </div>
           ) : (
             <div className="rounded-xl border border-dashed border-stone-300 bg-stone-50 p-6 text-center">
-              <p className="font-medium text-stone-800">No hay salidas futuras</p>
+              <p className="font-medium text-stone-800">
+                {estadoViajes === "LoadingFirstPage"
+                  ? "Cargando salidas..."
+                  : "No hay salidas futuras"}
+              </p>
               <p className="mt-1 text-sm text-stone-600">
                 Registra una salida con bus, capacidad, fecha y hora para vender pasajes.
               </p>
             </div>
+          )}
+          {estadoViajes === "CanLoadMore" && (
+            <button
+              type="button"
+              onClick={() => cargarMasViajes(50)}
+              className="rounded-lg border border-stone-300 px-4 py-2 text-sm font-semibold text-stone-700 hover:bg-stone-50"
+            >
+              Cargar más salidas
+            </button>
           )}
 
           {viajeSeleccionado && (

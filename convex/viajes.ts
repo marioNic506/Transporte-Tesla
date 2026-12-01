@@ -5,6 +5,7 @@ import {
   staffQuery as query,
 } from "./authz";
 import { v, ConvexError } from "convex/values";
+import { paginationOptsValidator } from "convex/server";
 import type { Doc } from "./_generated/dataModel";
 import type { MutationCtx } from "./_generated/server";
 import {
@@ -382,6 +383,7 @@ export const actualizar = mutation({
 });
 
 /* ---------- LISTAR CON NOMBRES ---------- */
+/** @deprecated Usa listarConNombresPaginado para evitar lecturas sin límite. */
 export const listarConNombres = query({
   args: {},
   handler: async (ctx) => {
@@ -462,6 +464,61 @@ export const listarConNombres = query({
     return resultados;
   },
 });
+
+export const listarConNombresPaginado = query({
+  args: { paginationOpts: paginationOptsValidator },
+  handler: async (ctx, { paginationOpts }) => {
+    const userId = await getAuthUserId(ctx);
+    const user = userId ? await ctx.db.get(userId) : null;
+    const page = await ctx.db.query("viajes").order("desc").paginate(paginationOpts);
+    const viajes =
+      user?.role === "admin"
+        ? page.page
+        : page.page.filter((viaje) => !viaje.archivadoEn);
+
+    const resultados = await Promise.all(
+      viajes.map(async (viaje) => {
+        const [cliente, chofer, vehiculo] = await Promise.all([
+          viaje.clienteId ? ctx.db.get(viaje.clienteId) : null,
+          ctx.db.get(viaje.choferId),
+          viaje.vehiculoId ? ctx.db.get(viaje.vehiculoId) : null,
+        ]);
+        const tipoVehiculo = vehiculo
+          ? await ctx.db.get(vehiculo.tipoVehiculoId)
+          : null;
+        const tarifasServicio =
+          viaje.tarifasServicio ??
+          (vehiculo
+            ? sugerirClasesServicio(
+                vehiculo.capacidad ?? 0,
+                tipoVehiculo?.nombre ?? "Bus",
+                vehiculo.asientosPiso1,
+              ).map((clase) => ({
+                ...clase,
+                precio: viaje.precioPasaje ?? 0,
+              }))
+            : []);
+
+        return {
+          ...viaje,
+          tarifasServicio,
+          precioPasaje: precioMinimoServicio(
+            tarifasServicio,
+            viaje.precioPasaje,
+          ),
+          clienteNombre:
+            cliente?.razonSocial || cliente?.alias || "Salida abierta",
+          choferNombre: chofer
+            ? `${chofer.nombre ?? ""} ${chofer.apellido ?? ""}`.trim()
+            : "—",
+          vehiculoNombre: vehiculo?.nombre ?? "—",
+        };
+      }),
+    );
+
+    return { ...page, page: resultados };
+  },
+});
 /* ---------- OBTENER ---------- */
 export const obtener = query({
   args: { id: v.id("viajes") },
@@ -528,6 +585,7 @@ export const historialDeViaje = adminQuery({
 });
 
 /* ---------- ESTADÍSTICAS ---------- */
+/** @deprecated Usa estadisticasResumen para una consulta acotada. */
 export const estadisticas = query({
   args: {},
   handler: async (ctx) => {
@@ -544,6 +602,25 @@ export const estadisticas = query({
   },
 });
 
+export const estadisticasResumen = query({
+  args: {},
+  handler: async (ctx) => {
+    const muestra = await ctx.db.query("viajes").order("desc").take(501);
+    const viajes = muestra.slice(0, 500);
+    const activos = viajes.filter((viaje) => !viaje.archivadoEn);
+
+    return {
+      total: activos.length,
+      pendientes: activos.filter((viaje) => viaje.estado === "PENDIENTE").length,
+      enCurso: activos.filter((viaje) => viaje.estado === "EN_CURSO").length,
+      finalizados: activos.filter((viaje) => viaje.estado === "FINALIZADO").length,
+      cancelados: activos.filter((viaje) => viaje.estado === "CANCELADO").length,
+      truncado: muestra.length > 500,
+    };
+  },
+});
+
+/** @deprecated Usa listarConVehiculoYPrecioPaginado para evitar cargar toda la tabla. */
 export const listarConVehiculoYPrecio = query({
   handler: async (ctx) => {
     const viajes = (await ctx.db.query("viajes").collect()).filter(
@@ -604,6 +681,68 @@ export const listarConVehiculoYPrecio = query({
   },
 });
 
+export const listarConVehiculoYPrecioPaginado = query({
+  args: { paginationOpts: paginationOptsValidator },
+  handler: async (ctx, { paginationOpts }) => {
+    const page = await ctx.db
+      .query("viajes")
+      .order("desc")
+      .paginate(paginationOpts);
+    const viajes = page.page.filter((viaje) => !viaje.archivadoEn);
+    const resultados = await Promise.all(
+      viajes.map(async (viaje) => {
+        const vehiculo = viaje.vehiculoId
+          ? await ctx.db.get(viaje.vehiculoId)
+          : null;
+        const tipoVehiculo = vehiculo
+          ? await ctx.db.get(vehiculo.tipoVehiculoId)
+          : null;
+        if (!vehiculo) {
+          return {
+            ...viaje,
+            vehiculoNombre: "Sin vehículo",
+            capacidad: 0,
+            vehiculoEstado: null,
+            tipoVehiculoNombre: "Sin tipo",
+            tipoVehiculoId: null,
+            precioPasaje: precioMinimoServicio(
+              viaje.tarifasServicio,
+              viaje.precioPasaje,
+            ),
+          };
+        }
+
+        const tarifasServicio =
+          viaje.tarifasServicio ??
+          sugerirClasesServicio(
+            vehiculo.capacidad ?? 0,
+            tipoVehiculo?.nombre ?? "Bus",
+            vehiculo.asientosPiso1,
+          ).map((clase) => ({
+            ...clase,
+            precio: viaje.precioPasaje ?? 0,
+          }));
+
+        return {
+          ...viaje,
+          vehiculoNombre: vehiculo.nombre ?? "—",
+          capacidad: vehiculo.capacidad ?? 0,
+          vehiculoEstado: vehiculo.estado,
+          tipoVehiculoNombre: tipoVehiculo?.nombre ?? "Sin tipo",
+          tipoVehiculoId: tipoVehiculo?._id ?? null,
+          tarifasServicio,
+          precioPasaje: precioMinimoServicio(
+            tarifasServicio,
+            viaje.precioPasaje,
+          ),
+        };
+      }),
+    );
+
+    return { ...page, page: resultados };
+  },
+});
+
 export const asientosDelViaje = query({
   args: { viajeId: v.id("viajes") },
   handler: async (ctx, { viajeId }) => {
@@ -658,6 +797,7 @@ export const asientosDelViaje = query({
   },
 });
 
+/** @deprecated Usa manifiestoInfo y manifiestoPasajerosPaginado. */
 export const manifiesto = query({
   args: { id: v.id("viajes") },
   handler: async (ctx, { id }) => {
@@ -675,8 +815,13 @@ export const manifiesto = query({
       ctx.db
         .query("pasajes")
         .withIndex("byViaje", (q) => q.eq("viajeId", id))
-        .collect(),
-      ctx.db.query("facturas_ventas").collect(),
+        .take(501),
+      viaje.clienteId
+        ? ctx.db
+            .query("facturas_ventas")
+            .withIndex("by_cliente", (q) => q.eq("clienteId", viaje.clienteId!))
+            .take(501)
+        : Promise.resolve([]),
     ]);
 
     const asientosRegistrados = new Set(
@@ -801,5 +946,163 @@ export const manifiesto = query({
         : null,
       pasajeros,
     };
+  },
+});
+
+export const manifiestoInfo = query({
+  args: { id: v.id("viajes") },
+  handler: async (ctx, { id }) => {
+    const viaje = await ctx.db.get(id);
+    if (!viaje) throw new ConvexError("Viaje no encontrado.");
+    const userId = await getAuthUserId(ctx);
+    const user = userId ? await ctx.db.get(userId) : null;
+    if (user?.role === "vendedor" && viaje.archivadoEn) {
+      throw new ConvexError("No se puede consultar el manifiesto de un viaje archivado.");
+    }
+    const [chofer, vehiculo] = await Promise.all([
+      ctx.db.get(viaje.choferId),
+      viaje.vehiculoId ? ctx.db.get(viaje.vehiculoId) : null,
+    ]);
+    return {
+      viaje: {
+        origen: viaje.origen,
+        destino: viaje.destino,
+        fecha: viaje.fecha ?? "",
+        horaSalida: viaje.horaSalida ?? "",
+        estado: viaje.estado,
+      },
+      chofer: chofer
+        ? {
+            nombre: `${chofer.nombre} ${chofer.apellido}`.trim(),
+            licencia: chofer.licencia,
+          }
+        : null,
+      vehiculo: vehiculo
+        ? {
+            nombre: vehiculo.nombre,
+            patente: vehiculo.patente ?? "—",
+            capacidad: vehiculo.capacidad ?? 0,
+          }
+        : null,
+    };
+  },
+});
+
+export const manifiestoPasajerosPaginado = query({
+  args: {
+    id: v.id("viajes"),
+    paginationOpts: paginationOptsValidator,
+  },
+  handler: async (ctx, { id, paginationOpts }) => {
+    const viaje = await ctx.db.get(id);
+    if (!viaje) throw new ConvexError("Viaje no encontrado.");
+    const userId = await getAuthUserId(ctx);
+    const user = userId ? await ctx.db.get(userId) : null;
+    if (user?.role === "vendedor" && viaje.archivadoEn) {
+      throw new ConvexError("No se puede consultar el manifiesto de un viaje archivado.");
+    }
+
+    const page = await ctx.db
+      .query("pasajes")
+      .withIndex("byViaje", (q) => q.eq("viajeId", id))
+      .order("desc")
+      .paginate(paginationOpts);
+    const pasajerosRegistrados = await Promise.all(
+      page.page.map(async (pasaje) => {
+        const [cliente, factura] = await Promise.all([
+          ctx.db.get(pasaje.clienteId),
+          ctx.db.get(pasaje.facturaId),
+        ]);
+        const vendedor =
+          factura?.vendedorId ? await ctx.db.get(factura.vendedorId) : null;
+        return {
+          clave: pasaje._id,
+          asiento: pasaje.asiento,
+          nombre:
+            pasaje.pasajeroNombre ||
+            cliente?.alias ||
+            cliente?.razonSocial ||
+            "Pasajero no disponible",
+          ci: pasaje.pasajeroDocumento || cliente?.cuit || "—",
+          vendedor:
+            vendedor?.name?.trim() ||
+            (factura?.vendedorId ? "Vendedor no disponible" : "No registrado"),
+        };
+      }),
+    );
+
+    let pasajerosLegados: {
+      clave: string;
+      asiento: number | null;
+      nombre: string;
+      ci: string;
+      vendedor: string;
+    }[] = [];
+    if (paginationOpts.cursor === null && viaje.clienteId) {
+      const [pasajesExistentes, facturas] = await Promise.all([
+        ctx.db
+          .query("pasajes")
+          .withIndex("byViaje", (q) => q.eq("viajeId", id))
+          .take(501),
+        ctx.db
+          .query("facturas_ventas")
+          .withIndex("by_cliente", (q) => q.eq("clienteId", viaje.clienteId!))
+          .order("desc")
+          .take(501),
+      ]);
+      const asientosRegistrados = new Set(
+        pasajesExistentes.map(
+          (pasaje) => `${pasaje.facturaId}:${pasaje.asiento}`,
+        ),
+      );
+      const pasajerosRegistrados = new Set(
+        pasajesExistentes.map(
+          (pasaje) =>
+            `${pasaje.facturaId}:${pasaje.pasajeroNombre ?? ""}:${pasaje.pasajeroDocumento ?? ""}`,
+        ),
+      );
+      const candidatos = facturas.flatMap((factura) =>
+        factura.items.flatMap((item, index) => {
+          if (item.viajeId !== id) return [];
+          const yaRegistrado =
+            item.asiento !== undefined
+              ? asientosRegistrados.has(`${factura._id}:${item.asiento}`)
+              : Boolean(item.pasajeroNombre || item.pasajeroDocumento) &&
+                pasajerosRegistrados.has(
+                  `${factura._id}:${item.pasajeroNombre ?? ""}:${item.pasajeroDocumento ?? ""}`,
+                );
+          return yaRegistrado ? [] : [{ factura, item, index }];
+        }),
+      );
+      pasajerosLegados = await Promise.all(
+        candidatos.map(async ({ factura, item, index }) => {
+          const [cliente, vendedor] = await Promise.all([
+            ctx.db.get(factura.clienteId),
+            factura.vendedorId ? ctx.db.get(factura.vendedorId) : null,
+          ]);
+          return {
+            clave: `${factura._id}-${index}`,
+            asiento: item.asiento ?? null,
+            nombre:
+              item.pasajeroNombre ||
+              cliente?.alias ||
+              cliente?.razonSocial ||
+              "Pasajero no disponible",
+            ci: item.pasajeroDocumento || cliente?.cuit || "—",
+            vendedor:
+              vendedor?.name?.trim() ||
+              (factura.vendedorId ? "Vendedor no disponible" : "No registrado"),
+          };
+        }),
+      );
+    }
+
+    const pasajeros = [...pasajerosRegistrados, ...pasajerosLegados];
+    pasajeros.sort(
+      (a, b) =>
+        (a.asiento ?? Number.POSITIVE_INFINITY) -
+        (b.asiento ?? Number.POSITIVE_INFINITY),
+    );
+    return { ...page, page: pasajeros };
   },
 });

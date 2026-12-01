@@ -1,6 +1,6 @@
 "use client";
 import React from "react";
-import { useQuery } from "convex/react";
+import { usePaginatedQuery, useQuery } from "convex/react";
 import { api } from "@convex/_generated/api";
 import {
   Search,
@@ -12,8 +12,16 @@ import {
 } from "lucide-react";
 
 export default function VentasPage() {
-  const facturas = useQuery(api.facturas_ventas.listarConCliente) ?? [];
-  const stats = useQuery(api.facturas_ventas.estadisticas);
+  const {
+    results: facturas,
+    status: estadoFacturas,
+    loadMore,
+  } = usePaginatedQuery(
+    api.facturas_ventas.listarConClientePaginado,
+    {},
+    { initialNumItems: 50 },
+  );
+  const stats = useQuery(api.facturas_ventas.estadisticasResumen);
 
   // Formato de moneda boliviana.
   const fmt = (n: number) =>
@@ -80,6 +88,11 @@ export default function VentasPage() {
           />
         </div>
       )}
+      {stats?.truncado && (
+        <p className="-mt-6 mb-8 text-xs text-stone-500">
+          Resumen de las 500 facturas más recientes.
+        </p>
+      )}
 
       {/* Tabla */}
       <div className="bg-white dark:bg-[#ffffff] rounded-xl shadow-md border border-[#e1efef] dark:border-[#e7e5e4] p-6">
@@ -123,6 +136,15 @@ export default function VentasPage() {
           </tbody>
         </table>
       </div>
+      {estadoFacturas === "CanLoadMore" && (
+        <button
+          type="button"
+          onClick={() => loadMore(50)}
+          className="mt-4 rounded-lg border border-stone-300 px-4 py-2 text-sm font-semibold text-stone-700 hover:bg-stone-50"
+        >
+          Cargar más facturas
+        </button>
+      )}
     </div>
   );
 }

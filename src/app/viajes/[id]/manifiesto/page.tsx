@@ -2,19 +2,28 @@
 
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { useQuery } from "convex/react";
+import { usePaginatedQuery, useQuery } from "convex/react";
 import { ArrowLeft, Printer } from "lucide-react";
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
 
 export default function ManifiestoViajePage() {
   const { id } = useParams<{ id: string }>();
-  const manifiesto = useQuery(api.viajes.manifiesto, {
+  const info = useQuery(api.viajes.manifiestoInfo, {
     id: id as Id<"viajes">,
   });
+  const {
+    results: pasajeros,
+    status: estadoPasajeros,
+    loadMore,
+  } = usePaginatedQuery(
+    api.viajes.manifiestoPasajerosPaginado,
+    { id: id as Id<"viajes"> },
+    { initialNumItems: 50 },
+  );
   const config = useQuery(api.configuracion.obtener, {});
 
-  if (!manifiesto) {
+  if (!info) {
     return (
       <div className="flex min-h-64 items-center justify-center text-stone-600">
         Cargando manifiesto...
@@ -22,7 +31,7 @@ export default function ManifiestoViajePage() {
     );
   }
 
-  const { viaje, chofer, vehiculo, pasajeros } = manifiesto;
+  const { viaje, chofer, vehiculo } = info;
   const fechaFormateada = viaje.fecha
     ? new Date(`${viaje.fecha}T00:00:00-04:00`).toLocaleDateString("es-BO", {
         day: "numeric",
@@ -93,7 +102,7 @@ export default function ManifiestoViajePage() {
             <div>
               <p className="text-xs font-semibold uppercase text-stone-500">Ocupación</p>
               <p className="font-semibold">
-                {pasajeros.length} pasajeros · {vehiculo?.capacidad ?? 0} asientos
+                {pasajeros.length} pasajeros cargados · {vehiculo?.capacidad ?? 0} asientos
               </p>
             </div>
           </section>
@@ -140,6 +149,15 @@ export default function ManifiestoViajePage() {
                 </tbody>
               </table>
             </div>
+            {estadoPasajeros === "CanLoadMore" && (
+              <button
+                type="button"
+                onClick={() => loadMore(50)}
+                className="mt-4 rounded-lg border border-stone-300 px-4 py-2 text-sm font-semibold text-stone-700 hover:bg-stone-50 print:hidden"
+              >
+                Cargar más pasajeros
+              </button>
+            )}
           </section>
 
           <footer className="mt-12 grid gap-12 text-center sm:grid-cols-2 print:mt-16">

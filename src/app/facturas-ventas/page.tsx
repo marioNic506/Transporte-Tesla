@@ -2,7 +2,7 @@
 
 import { useState, useMemo } from "react";
 import Link from "next/link";
-import { useQuery } from "convex/react";
+import { usePaginatedQuery, useQuery } from "convex/react";
 import { api } from "../../../convex/_generated/api";
 import type { LucideIcon } from "lucide-react";
 import {
@@ -15,9 +15,16 @@ import {
 import toast from "react-hot-toast";
 
 export default function FacturasVentasPage() {
-  const facturasQuery = useQuery(api.facturas_ventas.listarConCliente);
-  const facturas = useMemo(() => facturasQuery ?? [], [facturasQuery]);
-  const stats = useQuery(api.facturas_ventas.estadisticas);
+  const {
+    results: facturas,
+    status: estadoFacturas,
+    loadMore,
+  } = usePaginatedQuery(
+    api.facturas_ventas.listarConClientePaginado,
+    {},
+    { initialNumItems: 50 },
+  );
+  const stats = useQuery(api.facturas_ventas.estadisticasResumen);
   const user = useQuery(api.authz.currentUser);
   const [busqueda, setBusqueda] = useState("");
   const [estado, setEstado] = useState("");
@@ -90,39 +97,46 @@ export default function FacturasVentasPage() {
 
       {/* ---------- KPIs ---------- */}
       {stats && (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-6">
-          <KpiCard
-            icon={FileText}
-            color="#c62828"
-            label="Total Facturado"
-            value={stats.totalFormateado}
-            trend="up"
-          />
-          <KpiCard
-            color="#b91c1c"
-            label="Emitidas"
-            value={stats.emitidas}
-            trend="up"
-          />
-          <KpiCard
-            color="#e6b800"
-            label="Pendientes"
-            value={stats.pendientes}
-            trend="neutral"
-          />
-          <KpiCard
-            color="#c62828"
-            label="Vencidas"
-            value={stats.vencidas}
-            trend="down"
-          />
-          <KpiCard
-            color="#7c3aed"
-            label="Pagos simulados"
-            value={stats.pagosSimulados}
-            trend="neutral"
-          />
-        </div>
+        <>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-6">
+            <KpiCard
+              icon={FileText}
+              color="#c62828"
+              label="Total Facturado"
+              value={stats.totalFormateado}
+              trend="up"
+            />
+            <KpiCard
+              color="#b91c1c"
+              label="Emitidas"
+              value={stats.emitidas}
+              trend="up"
+            />
+            <KpiCard
+              color="#e6b800"
+              label="Pendientes"
+              value={stats.pendientes}
+              trend="neutral"
+            />
+            <KpiCard
+              color="#c62828"
+              label="Vencidas"
+              value={stats.vencidas}
+              trend="down"
+            />
+            <KpiCard
+              color="#7c3aed"
+              label="Pagos simulados"
+              value={stats.pagosSimulados}
+              trend="neutral"
+            />
+          </div>
+          {stats.truncado && (
+            <p className="text-xs text-stone-500">
+              Resumen de las 500 facturas más recientes.
+            </p>
+          )}
+        </>
       )}
 
       {/* ---------- FILTROS ---------- */}
@@ -197,6 +211,15 @@ export default function FacturasVentasPage() {
           </tbody>
         </table>
       </div>
+      {estadoFacturas === "CanLoadMore" && (
+        <button
+          type="button"
+          onClick={() => loadMore(50)}
+          className="rounded-lg border border-stone-300 px-4 py-2 text-sm font-semibold text-stone-700 hover:bg-stone-50"
+        >
+          Cargar más facturas
+        </button>
+      )}
     </div>
   );
 }

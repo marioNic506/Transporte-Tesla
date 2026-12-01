@@ -1,7 +1,7 @@
 "use client";
 import React, { useState } from "react";
 import Link from "next/link";
-import { useQuery, useMutation } from "convex/react";
+import { usePaginatedQuery, useQuery, useMutation } from "convex/react";
 import { api } from "@convex/_generated/api";
 import {
   Search,
@@ -42,9 +42,16 @@ type ViajeLista = {
 };
 
 export default function ViajesPage() {
-  const dataQuery = useQuery(api.viajes.listarConNombres);
-  const data = dataQuery ?? [];
-  const stats = useQuery(api.viajes.estadisticas);
+  const {
+    results: data,
+    status: estadoDatos,
+    loadMore,
+  } = usePaginatedQuery(
+    api.viajes.listarConNombresPaginado,
+    {},
+    { initialNumItems: 50 },
+  );
+  const stats = useQuery(api.viajes.estadisticasResumen);
   const user = useQuery(api.authz.currentUser);
   const actualizar = useMutation(api.viajes.actualizar);
   const archivar = useMutation(api.viajes.archivar);
@@ -131,7 +138,7 @@ export default function ViajesPage() {
       filtrar(viaje)
   );
 
-  if (dataQuery === undefined) {
+  if (estadoDatos === "LoadingFirstPage") {
     return <main className="space-y-4 p-3 sm:p-6"><Skeleton className="h-10 w-48" /><Skeleton className="h-72 rounded-2xl" /></main>;
   }
 
@@ -171,12 +178,19 @@ export default function ViajesPage() {
 
       {/* KPIs */}
       {stats && (
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-6 mb-10">
-          <KpiCard icon={Truck} color="#c62828" label="Total de viajes" value={stats.total} />
-          <KpiCard color="#78716c" label="Finalizados" value={stats.finalizados} />
-          <KpiCard color="#b45309" label="En curso" value={stats.enCurso} />
-          <KpiCard color="#c62828" label="Pendientes" value={stats.pendientes} />
-        </div>
+        <>
+          <div className="grid grid-cols-1 md:grid-cols-4 gap-6 mb-3">
+            <KpiCard icon={Truck} color="#c62828" label="Total de viajes" value={stats.total} />
+            <KpiCard color="#78716c" label="Finalizados" value={stats.finalizados} />
+            <KpiCard color="#b45309" label="En curso" value={stats.enCurso} />
+            <KpiCard color="#c62828" label="Pendientes" value={stats.pendientes} />
+          </div>
+          {stats.truncado && (
+            <p className="mb-8 text-xs text-stone-500">
+              Resumen de los 500 viajes más recientes.
+            </p>
+          )}
+        </>
       )}
 
       {/* Tabla */}
@@ -363,6 +377,15 @@ export default function ViajesPage() {
             </tbody>
           </table>
         </div>
+        {estadoDatos === "CanLoadMore" && (
+          <button
+            type="button"
+            onClick={() => loadMore(50)}
+            className="mt-4 rounded-lg border border-stone-300 px-4 py-2 text-sm font-semibold text-stone-700 hover:bg-stone-50"
+          >
+            Cargar más viajes
+          </button>
+        )}
       </div>
     </div>
   );
