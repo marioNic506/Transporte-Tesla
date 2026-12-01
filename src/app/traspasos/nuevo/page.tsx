@@ -4,6 +4,7 @@ import { useQuery, useMutation } from "convex/react";
 import { api } from "../../../../convex/_generated/api";
 import { Button } from "@/components/ui/button";
 import type { Id } from "../../../../convex/_generated/dataModel";
+import toast from "react-hot-toast";
 
 export default function NuevoTraspasoPage() {
   const depositos = useQuery(api.depositos.listar); // necesitas esta query en convex/depositos.ts
@@ -20,7 +21,10 @@ export default function NuevoTraspasoPage() {
     setDetalles([...detalles, { repuestoId: "", cantidad: 1 }]);
 
   const handleSave = async () => {
-  if (!origen || !destino || detalles.length === 0) return alert("Completar!");
+  if (!origen || !destino || detalles.length === 0) {
+    toast.error("Completar!");
+    return;
+  }
   try {
     await crearTraspaso({
       origenId: origen as Id<"depositos">,
@@ -33,7 +37,7 @@ export default function NuevoTraspasoPage() {
     });
     window.location.href = "/traspasos";
   } catch (err: unknown) {
-    alert(err instanceof Error ? err.message : "No se pudo guardar el traspaso.");
+    toast.error(err instanceof Error ? err.message : "No se pudo guardar el traspaso.");
   }
 };
 

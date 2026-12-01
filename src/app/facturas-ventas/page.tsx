@@ -12,6 +12,7 @@ import {
   ArrowUpRight,
   ArrowDownRight,
 } from "lucide-react";
+import toast from "react-hot-toast";
 
 export default function FacturasVentasPage() {
   const facturasQuery = useQuery(api.facturas_ventas.listarConCliente);
@@ -67,7 +68,7 @@ export default function FacturasVentasPage() {
 
           {/* 🧾 Exportar PDF */}
           <button
-            onClick={() => alert("Funcionalidad de exportación PDF próximamente 🧾")}
+            onClick={() => toast("Funcionalidad de exportación PDF próximamente 🧾")}
             className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#ffffff] hover:bg-[#d6d3d1] text-[#292524] font-semibold border border-[#d6d3d1]"
           >
             <FileText size={18} /> Exportar PDF

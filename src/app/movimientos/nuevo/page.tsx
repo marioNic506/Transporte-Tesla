@@ -9,6 +9,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Id } from "../../../../convex/_generated/dataModel";
+import toast from "react-hot-toast";
 
 export default function NuevoMovimientoPage() {
   const router = useRouter();
@@ -65,12 +66,12 @@ export default function NuevoMovimientoPage() {
     e.preventDefault();
 
     if (!form.tipoComprobanteId || !form.depositoOrigen) {
-      alert("Complete todos los campos obligatorios");
+      toast.error("Complete todos los campos obligatorios");
       return;
     }
 
     if (detalles.length === 0) {
-      alert("Debe seleccionar al menos un repuesto con cantidad");
+      toast.error("Debe seleccionar al menos un repuesto con cantidad");
       return;
     }
 
@@ -78,7 +79,7 @@ export default function NuevoMovimientoPage() {
       // === INGRESO simple ===
       const tipoMovId = getTipoMovimientoId("ingreso");
       if (!tipoMovId) {
-        alert("No se encontró tipo de movimiento ingreso");
+        toast.error("No se encontró tipo de movimiento ingreso");
         return;
       }
 
@@ -103,7 +104,7 @@ export default function NuevoMovimientoPage() {
       // === EGRESO ===
       if (form.esTraspaso) {
         if (!form.depositoDestino) {
-          alert("Debe seleccionar depósito destino");
+          toast.error("Debe seleccionar depósito destino");
           return;
         }
 
@@ -124,7 +125,7 @@ export default function NuevoMovimientoPage() {
         // Egreso simple
         const tipoMovId = getTipoMovimientoId("egreso");
         if (!tipoMovId) {
-          alert("No se encontró tipo de movimiento egreso");
+          toast.error("No se encontró tipo de movimiento egreso");
           return;
         }
 

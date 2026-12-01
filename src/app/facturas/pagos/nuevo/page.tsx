@@ -5,6 +5,7 @@ import { useQuery, useMutation } from "convex/react";
 import { api } from "../../../../../convex/_generated/api";
 import { useState, useMemo, useCallback } from "react";
 import type { Id } from "../../../../../convex/_generated/dataModel";
+import toast from "react-hot-toast";
 
 // 🔹 Tipos
 type Medio = "TRANSFERENCIA" | "EFECTIVO" | "CHEQUE" | "TARJETA" | "OTRO";
@@ -92,18 +93,18 @@ export default function NuevoPagoPage() {
   // 🔹 Confirmar pago
   async function confirmarPago() {
     if (!proveedorId || facturasSel.length === 0) {
-      alert("Seleccioná proveedor y al menos una factura.");
+      toast.error("Seleccioná proveedor y al menos una factura.");
       return;
     }
 
     if (totalPagos <= 0) {
-      alert("Ingresá un importe válido en los métodos de pago.");
+      toast.error("Ingresá un importe válido en los métodos de pago.");
       return;
     }
 
     const diferencia = totalPagos - totalSeleccionado;
     if (diferencia > 1) {
-      alert(
+      toast.error(
         `El total de los métodos de pago supera el total de facturas seleccionadas.\n\n` +
           `Total facturas: ${totalSeleccionado.toLocaleString("es-BO", {
             style: "currency",
@@ -119,7 +120,7 @@ export default function NuevoPagoPage() {
 
     for (const p of pagos) {
       if (p.medio === "TRANSFERENCIA" && !p.referencia) {
-        alert("Falta número de referencia en una transferencia.");
+        toast.error("Falta número de referencia en una transferencia.");
         return;
       }
     }

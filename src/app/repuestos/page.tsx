@@ -5,6 +5,8 @@ import Link from "next/link";
 import { useQuery, useMutation } from "convex/react";
 import { api } from "../../../convex/_generated/api";
 import { useState, useMemo } from "react";
+import { EmptyState } from "@/components/ui/empty-state";
+import { Skeleton } from "@/components/ui/skeleton";
 
 export default function RepuestosPage() {
   const listQuery = useQuery(api.repuestos.listar);
@@ -63,6 +65,10 @@ export default function RepuestosPage() {
       return true;
     });
   }, [list, buscar, marcaFiltro, modeloFiltro, categoriaFiltro, vehiculoFiltro]);
+
+  if (listQuery === undefined) {
+    return <main className="space-y-4 p-3 sm:p-6"><Skeleton className="h-10 w-48" /><Skeleton className="h-72 rounded-2xl" /></main>;
+  }
 
   return (
     // Fondo principal: Usamos el color oscuro `#faf9f7`
@@ -226,8 +232,11 @@ export default function RepuestosPage() {
               ))}
               {filtered.length === 0 && (
                 <tr>
-                  <td colSpan={9} className="p-4 text-center text-stone-600">
-                    No se encontraron repuestos.
+                  <td colSpan={9} className="p-4">
+                    <EmptyState
+                      title="No se encontraron repuestos"
+                      description="Ajusta los filtros o crea un repuesto para comenzar."
+                    />
                   </td>
                 </tr>
               )}

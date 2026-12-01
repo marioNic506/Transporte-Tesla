@@ -18,6 +18,8 @@ import {
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import type { Id } from "@convex/_generated/dataModel";
+import { confirmDialog } from "@/components/ui/confirm-dialog";
+import { Skeleton } from "@/components/ui/skeleton";
 
 type ViajeLista = {
   _id: Id<"viajes">;
@@ -40,7 +42,8 @@ type ViajeLista = {
 };
 
 export default function ViajesPage() {
-  const data = useQuery(api.viajes.listarConNombres) ?? [];
+  const dataQuery = useQuery(api.viajes.listarConNombres);
+  const data = dataQuery ?? [];
   const stats = useQuery(api.viajes.estadisticas);
   const user = useQuery(api.authz.currentUser);
   const actualizar = useMutation(api.viajes.actualizar);
@@ -71,7 +74,7 @@ export default function ViajesPage() {
       estado === "FINALIZADO"
         ? "¿Finalizar este viaje? Se guardará una copia histórica del viaje, los pasajeros y las facturas."
         : "¿Cancelar este viaje? Los pasajes y facturas vendidos se conservarán; el sistema no procesa reembolsos automáticamente.";
-    if (!window.confirm(mensaje)) return;
+    if (!await confirmDialog(mensaje)) return;
 
     setError("");
     try {
@@ -88,7 +91,7 @@ export default function ViajesPage() {
 
   const archivarViaje = async (id: Id<"viajes">) => {
     if (
-      !window.confirm(
+      !await confirmDialog(
         "¿Archivar este viaje? Se ocultará del listado principal, pero el historial, los pasajes y las facturas se conservarán."
       )
     ) {
@@ -127,6 +130,10 @@ export default function ViajesPage() {
         (user?.role === "admin" && mostrarArchivados) &&
       filtrar(viaje)
   );
+
+  if (dataQuery === undefined) {
+    return <main className="space-y-4 p-3 sm:p-6"><Skeleton className="h-10 w-48" /><Skeleton className="h-72 rounded-2xl" /></main>;
+  }
 
   return (
     <div className="min-h-screen bg-[#faf9f7] p-8 text-stone-800">

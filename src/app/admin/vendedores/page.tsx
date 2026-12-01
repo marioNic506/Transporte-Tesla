@@ -17,6 +17,7 @@ import {
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
 import { CIUDADES_POR_DEPARTAMENTO } from "@convex/bolivia_locations";
+import { confirmDialog } from "@/components/ui/confirm-dialog";
 
 type SellerRecord = {
   _id: Id<"users">;
@@ -119,7 +120,7 @@ export default function SellerInvitationsPage() {
   }
 
   async function revoke(id: Id<"seller_invitations">) {
-    if (!window.confirm("¿Revocar esta invitación? El código dejará de funcionar.")) {
+    if (!await confirmDialog("¿Revocar esta invitación? El código dejará de funcionar.")) {
       return;
     }
     setRevokingId(id);
@@ -141,7 +142,7 @@ export default function SellerInvitationsPage() {
       action === "terminate"
         ? "¿Finalizar el contrato? El vendedor perderá acceso, pero sus datos e historial se conservarán."
         : "¿Reactivar el acceso de este vendedor?";
-    if (!window.confirm(message)) return;
+    if (!await confirmDialog(message)) return;
 
     setUpdatingSellerId(userId);
     setError("");
@@ -160,7 +161,7 @@ export default function SellerInvitationsPage() {
 
   async function deleteContract(userId: Id<"users">, name: string) {
     if (
-      !window.confirm(
+      !await confirmDialog(
         `¿Eliminar el contrato finalizado de ${name}? Se quitarán sus credenciales y acceso; las ventas y su identificación histórica se conservarán. Esta acción no se puede deshacer.`,
       )
     ) {

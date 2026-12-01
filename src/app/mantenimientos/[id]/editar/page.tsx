@@ -8,6 +8,7 @@ import Link from "next/link";
 import { useState, useEffect } from "react";
 import type { ReactNode } from "react";
 import type { Id } from "../../../../../convex/_generated/dataModel";
+import toast from "react-hot-toast";
 
 export default function EditarMantenimientoPage() {
   const { id } = useParams<{ id: Id<"mantenimientos"> }>();
@@ -66,7 +67,7 @@ export default function EditarMantenimientoPage() {
       descripcion: form.descripcion,
       estado: form.estado,
     });
-    alert("✅ Mantenimiento actualizado correctamente");
+    toast.success("✅ Mantenimiento actualizado correctamente");
     router.push("/mantenimientos");
   };
 

@@ -16,15 +16,17 @@ import Link from "next/link";
 import Image from "next/image";
 import type { Id } from "../../../convex/_generated/dataModel";
 import type { LucideIcon } from "lucide-react";
+import { confirmDialog } from "@/components/ui/confirm-dialog";
+import { Skeleton } from "@/components/ui/skeleton";
 
 export default function VehiculosPage() {
   const [busqueda, setBusqueda] = useState("");
   const [mostrarArchivados, setMostrarArchivados] = useState(false);
-  const data =
-    useQuery(api.vehiculos.buscar, {
-      q: busqueda,
-      incluirArchivados: mostrarArchivados,
-    })?.items ?? [];
+  const dataQuery = useQuery(api.vehiculos.buscar, {
+    q: busqueda,
+    incluirArchivados: mostrarArchivados,
+  });
+  const data = dataQuery?.items ?? [];
   const eliminar = useMutation(api.vehiculos.eliminar);
   const restaurar = useMutation(api.vehiculos.restaurar);
   const [error, setError] = useState("");
@@ -38,9 +40,13 @@ export default function VehiculosPage() {
     fuera: 0,
   };
 
+  if (dataQuery === undefined) {
+    return <main className="space-y-4 p-3 sm:p-6"><Skeleton className="h-10 w-48" /><Skeleton className="h-72 rounded-2xl" /></main>;
+  }
+
   async function handleEliminar(id: Id<"vehiculos">, nombre: string) {
     if (
-      !window.confirm(
+      !await confirmDialog(
         `¿Retirar ${nombre}? Si tiene registros asociados, se archivará y marcará FUERA_SERVICIO para conservar el historial.`
       )
     ) {

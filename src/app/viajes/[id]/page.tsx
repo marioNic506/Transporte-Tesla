@@ -21,6 +21,7 @@ import {
   type FieldErrors,
 } from "@/lib/validators";
 import { z } from "zod";
+import { confirmDialog } from "@/components/ui/confirm-dialog";
 
 type ViajeFormData = {
   clienteId?: Id<"clientes_ventas">;
@@ -145,7 +146,7 @@ export default function EditViajePage() {
 
     if (data?.estado !== viaje?.estado && data?.estado === "FINALIZADO") {
       if (
-        !confirm(
+        !await confirmDialog(
           "¿Finalizar el viaje y guardar una copia histórica con sus pasajeros y facturas?"
         )
       ) {
@@ -154,7 +155,7 @@ export default function EditViajePage() {
     }
     if (data?.estado !== viaje?.estado && data?.estado === "CANCELADO") {
       if (
-        !confirm(
+        !await confirmDialog(
           "¿Cancelar el viaje? Los pasajes y facturas se conservarán; el sistema no procesa reembolsos automáticamente."
         )
       ) {
@@ -227,7 +228,7 @@ export default function EditViajePage() {
 
   const handleArchivar = async () => {
     if (
-      !confirm(
+      !await confirmDialog(
         "¿Archivar este viaje? Se conservarán el historial, los pasajes y las facturas."
       )
     ) {

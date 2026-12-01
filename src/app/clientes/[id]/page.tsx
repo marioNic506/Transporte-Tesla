@@ -5,6 +5,7 @@ import { useQuery, useMutation } from "convex/react";
 import { api } from '../../../../convex/_generated/api';
 import { useState } from "react";
 import type { Id } from "../../../../convex/_generated/dataModel";
+import { confirmDialog } from "@/components/ui/confirm-dialog";
 
 // 🔹 Página principal
 export default function DetalleCliente() {
@@ -56,7 +57,7 @@ export default function DetalleCliente() {
         </div>
         <button
           onClick={async () => {
-            if (!confirm("¿Eliminar este cliente y su información?")) return;
+            if (!await confirmDialog("¿Eliminar este cliente y su información?")) return;
             await eliminarCliente({ id: id });
             router.push("/clientes");
           }}

@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useMutation } from "convex/react";
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
+import toast from "react-hot-toast";
 
 // Selectores asíncronos
 import SelectCategoria from "@/components/selectores/SelectCategoria";
@@ -46,17 +47,17 @@ export default function NuevoRepuestoPage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!form.codigo.trim() || !form.nombre.trim()) {
-      alert("Código y nombre son obligatorios");
+      toast.error("Código y nombre son obligatorios");
       return;
     }
     setLoading(true);
     try {
       await crearRepuesto(form);
-      alert("Repuesto creado ✅");
+      toast.success("Repuesto creado ✅");
       router.push("/repuestos");
     } catch (err) {
       console.error(err);
-      alert("❌ Error al crear repuesto");
+      toast.error("❌ Error al crear repuesto");
     } finally {
       setLoading(false);
     }

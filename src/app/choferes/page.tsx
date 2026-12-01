@@ -13,9 +13,12 @@ import {
   PlusCircle,
   FileText,
 } from "lucide-react";
+import { confirmDialog } from "@/components/ui/confirm-dialog";
+import { Skeleton } from "@/components/ui/skeleton";
 
 export default function ChoferesPage() {
-  const data = useQuery(api.choferes.listar) ?? [];
+  const dataQuery = useQuery(api.choferes.listar);
+  const data = dataQuery ?? [];
   const stats = useQuery(api.choferes.estadisticas) ?? {
     total: 0,
     activos: 0,
@@ -26,7 +29,7 @@ export default function ChoferesPage() {
   const [busqueda, setBusqueda] = useState("");
 
   const handleEliminar = async (id: Id<"choferes">, nombre: string) => {
-    if (!confirm(`¿Eliminar al chofer ${nombre}?`)) return;
+    if (!await confirmDialog(`¿Eliminar al chofer ${nombre}?`)) return;
     await eliminar({ id: id });
   };
 
@@ -34,6 +37,10 @@ export default function ChoferesPage() {
     const texto = `${c.nombre} ${c.apellido} ${c.dni}`.toLowerCase();
     return texto.includes(busqueda.toLowerCase());
   });
+
+  if (dataQuery === undefined) {
+    return <main className="space-y-4 p-3 sm:p-6"><Skeleton className="h-10 w-48" /><Skeleton className="h-72 rounded-2xl" /></main>;
+  }
 
   return (
     <div className="min-h-screen bg-[#f8fafa] dark:bg-[#faf9f7] p-6 transition-colors">

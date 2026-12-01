@@ -85,7 +85,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   if (pathname === "/") return <LoadingScreen />;
 
   return (
-    <div className="min-h-screen grid grid-cols-1 md:grid-cols-[16rem_1fr] print:block">
+    <div className="min-h-screen min-w-0 grid grid-cols-1 md:grid-cols-[16rem_minmax(0,1fr)] print:block">
       <div
         className={`fixed inset-y-0 left-0 z-50 w-64 transition-transform duration-200 print:hidden md:static md:translate-x-0 ${
           mobileMenuOpen ? "translate-x-0" : "-translate-x-full"
@@ -128,7 +128,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
             <p className="text-xs capitalize text-stone-500">{user.role}</p>
           </div>
         </header>
-        <main className="app-main flex-1 overflow-y-auto p-6 print:overflow-visible print:bg-white print:p-0">
+        <main className="app-main min-w-0 flex-1 overflow-y-auto p-3 sm:p-6 print:overflow-visible print:bg-white print:p-0">
           <div key={pathname} className="route-enter">
             {children}
           </div>

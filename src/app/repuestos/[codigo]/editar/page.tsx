@@ -5,6 +5,7 @@ import { api } from "../../../../../convex/_generated/api";
 import { useRouter } from "next/navigation";
 import { useState, useEffect, use } from "react";
 import type { Id } from "../../../../../convex/_generated/dataModel";
+import toast from "react-hot-toast";
 
 // Selectores asíncronos
 import SelectCategoria from "@/components/selectores/SelectCategoria";
@@ -72,17 +73,17 @@ export default function EditarRepuestoPage({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!form.nombre.trim()) {
-      alert("El nombre es obligatorio");
+      toast.error("El nombre es obligatorio");
       return;
     }
     setLoading(true);
     try {
       await actualizarRepuestoPorCodigo({ codigo, ...form });
-      alert("Repuesto actualizado ✅");
+      toast.success("Repuesto actualizado ✅");
       router.push("/repuestos");
     } catch (err) {
       console.error(err);
-      alert("❌ Error al actualizar");
+      toast.error("❌ Error al actualizar");
     } finally {
       setLoading(false);
     }

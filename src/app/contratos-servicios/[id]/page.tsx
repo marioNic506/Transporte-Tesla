@@ -7,6 +7,7 @@ import { useState, useEffect } from "react";
 import { ArrowLeft, Save, Trash2 } from "lucide-react";
 import Link from "next/link";
 import type { Id } from "../../../../convex/_generated/dataModel";
+import { confirmDialog } from "@/components/ui/confirm-dialog";
 
 export default function EditContratoPage() {
   const { id } = useParams<{ id: Id<"contratos_servicios"> }>();
@@ -180,7 +181,7 @@ export default function EditContratoPage() {
               type="button"
               onClick={async () => {
                 if (
-                  confirm("¿Seguro que deseas eliminar este contrato?")
+                  await confirmDialog("¿Seguro que deseas eliminar este contrato?")
                 ) {
                   await eliminar({ id: id });
                   router.push("/contratos-servicios");

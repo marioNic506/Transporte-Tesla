@@ -8,6 +8,7 @@ import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { ArrowLeft, Save } from "lucide-react";
 import Link from "next/link";
+import toast from "react-hot-toast";
 
 export default function NuevoMantenimientoPage() {
   const router = useRouter();
@@ -33,7 +34,7 @@ export default function NuevoMantenimientoPage() {
   const onSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!form.vehiculoId || !form.tipo || !form.fecha) {
-      alert("⚠️ Completa los campos obligatorios.");
+      toast.error("⚠️ Completa los campos obligatorios.");
       return;
     }
 
@@ -46,7 +47,7 @@ export default function NuevoMantenimientoPage() {
       estado: form.estado,
     });
 
-    alert("✅ Mantenimiento creado correctamente");
+    toast.success("✅ Mantenimiento creado correctamente");
     router.push("/mantenimientos");
   };
 

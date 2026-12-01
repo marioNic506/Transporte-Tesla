@@ -17,6 +17,7 @@ import {
   type FieldErrors,
 } from "@/lib/validators";
 import { z } from "zod";
+import { confirmDialog } from "@/components/ui/confirm-dialog";
 
 const choferSchema = z.object({
   nombre: trimmedText("El nombre", 2, 80),
@@ -100,7 +101,7 @@ export default function EditChoferPage() {
   };
 
   const handleDelete = async () => {
-    if (!confirm("¿Seguro que deseas eliminar este chofer?")) return;
+    if (!await confirmDialog("¿Seguro que deseas eliminar este chofer?")) return;
     setLoading(true);
     try {
       await eliminar({ id });
