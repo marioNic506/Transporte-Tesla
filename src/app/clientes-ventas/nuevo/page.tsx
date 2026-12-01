@@ -210,7 +210,7 @@ export default function NuevoClienteVentas() {
             {fieldErrors.email && <p id="email-error" className="mt-1 text-sm text-red-700">{fieldErrors.email}</p>}
           </div>
 
-          {/* Provincia + Ciudad + CP */}
+          {/* Departamento + Ciudad + código postal */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             <div>
               <label className="text-sm mb-1 block text-stone-700">Departamento</label>
@@ -241,7 +241,7 @@ export default function NuevoClienteVentas() {
               {fieldErrors.ciudad && <p id="ciudad-error" className="mt-1 text-sm text-red-700">{fieldErrors.ciudad}</p>}
             </div>
             <div>
-              <label className="text-sm mb-1 block text-stone-700">Código postal (opcional)</label>
+              <label className="text-sm mb-1 block text-stone-700">Zona / código postal (opcional)</label>
               <input
                 className="w-full px-4 py-2 rounded-lg border border-stone-300 bg-white"
                 value={codigoPostal}

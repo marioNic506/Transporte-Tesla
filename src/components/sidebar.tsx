@@ -16,6 +16,7 @@ import {
   FileText,
   Gauge,
   LogOut,
+  Package,
   QrCode,
   Receipt,
   Search,
@@ -34,44 +35,52 @@ type MenuGroup = { label: string; links: MenuLink[] };
 const menuByRole: Record<Role, MenuGroup[]> = {
   admin: [
     {
-      label: "Panel",
+      label: "Operación",
       links: [
-        { href: "/admin", label: "Administración", icon: Gauge },
+        { href: "/viajes", label: "Viajes", icon: Bus },
+        { href: "/ventas", label: "Ventas", icon: Receipt },
+        { href: "/clientes-ventas", label: "Pasajeros", icon: Users },
+        { href: "/vehiculos", label: "Flota", icon: Truck },
+        { href: "/choferes", label: "Choferes", icon: Users },
+      ],
+    },
+    {
+      label: "Taller y compras",
+      links: [
+        { href: "/repuestos", label: "Repuestos", icon: Package },
+        { href: "/depositos", label: "Depósitos", icon: Package },
+        { href: "/traspasos", label: "Traspasos", icon: ClipboardList },
+        { href: "/movimientos", label: "Movimientos", icon: ClipboardList },
+        { href: "/proveedores", label: "Proveedores", icon: Users },
+        { href: "/ordenes-compra", label: "Órdenes de compra", icon: FileText },
+        { href: "/facturas", label: "Facturas de proveedor", icon: Receipt },
+        { href: "/mantenimientos", label: "Mantenimientos", icon: Wrench },
+      ],
+    },
+    {
+      label: "Administración",
+      links: [
+        { href: "/admin", label: "Panel", icon: Gauge },
         { href: "/admin/vendedores", label: "Cuentas e invitaciones", icon: Users },
         { href: "/admin/configuracion", label: "Configuración de empresa", icon: Settings },
         { href: "/dashboard", label: "Reportes", icon: ClipboardList },
       ],
     },
     {
-      label: "Pasajes y ventas",
+      label: "Clientes y contratos",
       links: [
-        { href: "/clientes-ventas", label: "Pasajeros", icon: Users },
         { href: "/clientes", label: "Clientes empresariales", icon: Users },
-        { href: "/contratos-servicios", label: "Contratos", icon: FileText },
-        { href: "/viajes", label: "Salidas y viajes", icon: Bus },
-        { href: "/facturas-ventas", label: "Facturación", icon: Receipt },
-      ],
-    },
-    {
-      label: "Flota",
-      links: [
-        { href: "/vehiculos", label: "Vehículos", icon: Truck },
-        { href: "/choferes", label: "Choferes", icon: Users },
+        { href: "/contratos-servicios", label: "Contratos de servicio", icon: FileText },
         { href: "/contratos-choferes", label: "Contratos de choferes", icon: FileText },
-        { href: "/mantenimientos", label: "Mantenimientos", icon: Wrench },
+        { href: "/facturas-ventas", label: "Facturación de ventas", icon: Receipt },
       ],
     },
     {
-      label: "Catálogos de flota",
+      label: "Catálogos y cobros",
       links: [
         { href: "/catalogos/marcas", label: "Marcas", icon: Settings },
         { href: "/catalogos/modelos", label: "Modelos", icon: Settings },
         { href: "/catalogos/vehiculos", label: "Tipos de vehículo", icon: Settings },
-      ],
-    },
-    {
-      label: "Cobros",
-      links: [
         { href: "/combos", label: "Formas de pago", icon: Settings },
       ],
     },
@@ -141,17 +150,14 @@ export default function Sidebar({ role }: { role: Role }) {
   const inputRef = useRef<HTMLInputElement>(null);
 
   const menuGroups = useMemo(() => {
-    return menuByRole[role]
-      .map((group) => ({
-      ...group,
-      links:
-        role === "admin" &&
-        config?.ocultarTallerYCompras &&
-        group.label === "Flota"
-          ? group.links.filter((link) => link.href !== "/mantenimientos")
-          : group.links,
-      }))
-      .filter((group) => group.links.length > 0);
+    return menuByRole[role].filter(
+      (group) =>
+        !(
+          role === "admin" &&
+          config?.ocultarTallerYCompras &&
+          group.label === "Taller y compras"
+        ),
+    );
   }, [config?.ocultarTallerYCompras, role]);
 
   const filteredGroups = useMemo(() => {

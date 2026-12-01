@@ -48,7 +48,7 @@ export default function NuevoDepositoPage() {
             />
             <Input
               className="text-stone-800 bg-[#ffffff] border border-[#d6d3d1] placeholder-stone-500"
-              placeholder="Provincia"
+              placeholder="Departamento"
               value={form.provincia}
               onChange={(e) => setForm({ ...form, provincia: e.target.value })}
               required
@@ -69,7 +69,7 @@ export default function NuevoDepositoPage() {
             />
             <Input
               className="text-stone-800 bg-[#ffffff] border border-[#d6d3d1] placeholder-stone-500"
-              placeholder="Código Postal"
+              placeholder="Zona / código postal"
               value={form.codigoPostal}
               onChange={(e) => setForm({ ...form, codigoPostal: e.target.value })}
               required

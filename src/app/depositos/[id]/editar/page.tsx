@@ -71,7 +71,7 @@ export default function EditarDepositoPage({ params }: { params: { id: Id<"depos
             />
             <Input
               className="text-zinc-300"
-              placeholder="Provincia"
+              placeholder="Departamento"
               value={form.provincia}
               onChange={(e) => setForm({ ...form, provincia: e.target.value })}
               required
@@ -92,7 +92,7 @@ export default function EditarDepositoPage({ params }: { params: { id: Id<"depos
             />
             <Input
               className="text-zinc-300"
-              placeholder="Código Postal"
+              placeholder="Zona / código postal"
               value={form.codigoPostal}
               onChange={(e) => setForm({ ...form, codigoPostal: e.target.value })}
               required

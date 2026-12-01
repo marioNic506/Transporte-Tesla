@@ -533,7 +533,7 @@ facturas_ventas: defineTable({
   items: v.array(
     v.object({
       viajeId: v.id("viajes"),
-      descripcion: v.string(),   // Ej: "Mina X → Planta Y"
+      descripcion: v.string(),   // Ej.: "Potosí → Uyuni"
       cantidad: v.number(),      // normalmente 1 viaje
       precioUnitario: v.number(),
       subtotal: v.number(),

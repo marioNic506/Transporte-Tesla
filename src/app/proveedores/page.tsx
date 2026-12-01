@@ -92,7 +92,9 @@ export default function ProveedoresPage() {
                 >
                   {campo === "contacto_principal"
                     ? "Contacto"
-                    : campo[0].toUpperCase() + campo.slice(1)}{" "}
+                    : campo === "cuit"
+                      ? "NIT"
+                      : campo[0].toUpperCase() + campo.slice(1)}{" "}
                   {ordenarPor === campo ? (orden === "asc" ? "▲" : "▼") : ""}
                 </button>
               )
