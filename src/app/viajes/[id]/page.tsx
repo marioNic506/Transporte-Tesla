@@ -11,6 +11,16 @@ import {
   crearTarifasSugeridas,
   type ServiceFareDraft,
 } from "@/lib/service-fares";
+import {
+  fechaHoraFuturaSchema,
+  fieldErrorFor,
+  getConvexErrorMessage,
+  getFieldErrors,
+  montoBobSchema,
+  trimmedText,
+  type FieldErrors,
+} from "@/lib/validators";
+import { z } from "zod";
 
 type ViajeFormData = {
   clienteId?: Id<"clientes_ventas">;
@@ -25,11 +35,28 @@ type ViajeFormData = {
   estado: Doc<"viajes">["estado"];
 };
 
-function errorMessage(cause: unknown) {
-  return cause instanceof Error
-    ? cause.message.replace(/^Uncaught Error:\s*/, "")
-    : "No se pudo completar la operación.";
-}
+const viajeSchema = z.object({
+  choferId: trimmedText("Conductor", 1, 128),
+  vehiculoId: trimmedText("Bus", 1, 128),
+  origen: trimmedText("Origen", 2, 100),
+  destino: trimmedText("Destino", 2, 100),
+  tarifasServicio: z.array(
+    z.object({
+      nombre: trimmedText("Servicio", 1, 40),
+      asientoDesde: z.string().regex(/^[1-9]\d*$/, "Ingresa un asiento válido."),
+      asientoHasta: z.string().regex(/^[1-9]\d*$/, "Ingresa un asiento válido."),
+      precio: montoBobSchema,
+    }),
+  ).min(1, "Agrega al menos una clase de servicio."),
+}).superRefine((value, context) => {
+  if (value.origen === value.destino) {
+    context.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ["destino"],
+      message: "El origen y el destino deben ser diferentes.",
+    });
+  }
+});
 
 export default function EditViajePage() {
   const { id } = useParams<{ id: string }>();
@@ -51,6 +78,7 @@ export default function EditViajePage() {
   const [data, setData] = useState<ViajeFormData | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
 
   // Cargar datos del viaje
   useEffect(() => {
@@ -94,6 +122,16 @@ export default function EditViajePage() {
     setData((previous) =>
       previous ? { ...previous, [key]: value } : previous
     );
+    setFieldErrors((previous) => {
+      const remaining = { ...previous };
+      delete remaining[String(key)];
+      if (key === "tarifasServicio") {
+        Object.keys(remaining)
+          .filter((field) => field.startsWith("tarifasServicio."))
+          .forEach((field) => delete remaining[field]);
+      }
+      return remaining;
+    });
   }
 
   const handleSave = async (e: React.FormEvent) => {
@@ -103,6 +141,7 @@ export default function EditViajePage() {
       setError("Restaura el viaje archivado desde el listado antes de editarlo.");
       return;
     }
+    setError("");
 
     if (data?.estado !== viaje?.estado && data?.estado === "FINALIZADO") {
       if (
@@ -123,16 +162,28 @@ export default function EditViajePage() {
       }
     }
 
-    if (
-      !data?.choferId ||
-      !data?.vehiculoId ||
-      !data?.origen ||
-      !data?.destino ||
-      data.tarifasServicio.length === 0
-    ) {
-      setError("Completa todos los campos obligatorios.");
+    const parsed = viajeSchema.safeParse(data);
+    const futureDate = fechaHoraFuturaSchema.safeParse({
+      fecha: data.fecha,
+      hora: data.horaSalida,
+    });
+    const errors: FieldErrors = {
+      ...(parsed.success ? {} : getFieldErrors(parsed.error)),
+      ...(futureDate.success ? {} : getFieldErrors(futureDate.error)),
+    };
+    if (!futureDate.success) {
+      Object.assign(errors, {
+        horaSalida:
+          futureDate.error.issues.find((issue) => issue.path.includes("hora"))
+            ?.message ?? "Selecciona una hora válida.",
+      });
+    }
+    if (!parsed.success || !futureDate.success || Object.keys(errors).length > 0) {
+      setFieldErrors(errors);
+      setError("Revisa los campos indicados antes de guardar.");
       return;
     }
+    setFieldErrors({});
     const tarifasNormalizadas = convertirTarifasServicio(data.tarifasServicio);
     if (
       tarifasNormalizadas.some(
@@ -156,10 +207,10 @@ export default function EditViajePage() {
         ...(data.clienteId
           ? { clienteId: data.clienteId as Id<"clientes_ventas"> }
           : {}),
-        choferId: data.choferId as Id<"choferes">,
-        vehiculoId: data.vehiculoId as Id<"vehiculos">,
-        origen: data.origen,
-        destino: data.destino,
+        choferId: parsed.data.choferId as Id<"choferes">,
+        vehiculoId: parsed.data.vehiculoId as Id<"vehiculos">,
+        origen: parsed.data.origen,
+        destino: parsed.data.destino,
         precioPasaje: precioMinimo,
         tarifasServicio: tarifasNormalizadas,
         fecha: data.fecha ?? "",
@@ -168,7 +219,7 @@ export default function EditViajePage() {
       });
       router.push("/viajes");
     } catch (cause) {
-      setError(errorMessage(cause));
+      setError(getConvexErrorMessage(cause, "No se pudo actualizar el viaje."));
     } finally {
       setLoading(false);
     }
@@ -186,7 +237,7 @@ export default function EditViajePage() {
       await archivar({ id: id as Id<"viajes"> });
       router.push("/viajes");
     } catch (cause) {
-      setError(errorMessage(cause));
+      setError(getConvexErrorMessage(cause, "No se pudo archivar el viaje."));
     }
   };
 
@@ -313,12 +364,13 @@ export default function EditViajePage() {
         )}
 
         {/* 🔹 Formulario */}
-        <form onSubmit={handleSave} className="grid gap-4">
+        <form noValidate onSubmit={handleSave} className="grid gap-4">
           {/* Chofer */}
           <div>
             <label className="text-sm text-[#78716c] block mb-1">Conductor *</label>
             <select
               value={data.choferId}
+              {...fieldErrorFor(fieldErrors, "choferId")}
               onChange={(e) => handleChange("choferId", e.target.value)}
               className="w-full px-4 py-2 rounded-lg border border-[#d6d3d1] bg-[#ffffff] text-stone-800 focus:ring-2 focus:ring-[#c62828]"
             >
@@ -329,6 +381,7 @@ export default function EditViajePage() {
                 </option>
               ))}
             </select>
+            {fieldErrors.choferId && <p id="choferId-error" className="mt-1 text-sm text-red-700">{fieldErrors.choferId}</p>}
           </div>
 
           {/* Vehículo */}
@@ -336,6 +389,7 @@ export default function EditViajePage() {
             <label className="text-sm text-[#78716c] block mb-1">Bus *</label>
             <select
               value={data.vehiculoId || ""}
+              {...fieldErrorFor(fieldErrors, "vehiculoId")}
               onChange={(event) => {
                 const vehiculoId = event.target.value;
                 const bus = vehiculos.find(
@@ -369,6 +423,7 @@ export default function EditViajePage() {
                   </option>
                 ))}
             </select>
+            {fieldErrors.vehiculoId && <p id="vehiculoId-error" className="mt-1 text-sm text-red-700">{fieldErrors.vehiculoId}</p>}
           </div>
 
           <div className="grid md:grid-cols-2 gap-4">
@@ -377,18 +432,22 @@ export default function EditViajePage() {
               <input
                 type="date"
                 value={data.fecha ?? ""}
+                {...fieldErrorFor(fieldErrors, "fecha")}
                 onChange={(e) => handleChange("fecha", e.target.value)}
                 className="w-full px-4 py-2 rounded-lg border border-[#d6d3d1] bg-white text-stone-800 focus:ring-2 focus:ring-[#c62828]"
               />
+              {fieldErrors.fecha && <p id="fecha-error" className="mt-1 text-sm text-red-700">{fieldErrors.fecha}</p>}
             </div>
             <div>
               <label className="text-sm text-[#78716c] block mb-1">Hora de salida</label>
               <input
                 type="time"
                 value={data.horaSalida ?? ""}
+                {...fieldErrorFor(fieldErrors, "horaSalida")}
                 onChange={(e) => handleChange("horaSalida", e.target.value)}
                 className="w-full px-4 py-2 rounded-lg border border-[#d6d3d1] bg-white text-stone-800 focus:ring-2 focus:ring-[#c62828]"
               />
+              {fieldErrors.horaSalida && <p id="horaSalida-error" className="mt-1 text-sm text-red-700">{fieldErrors.horaSalida}</p>}
             </div>
           </div>
 
@@ -399,18 +458,22 @@ export default function EditViajePage() {
               <input
                 type="text"
                 value={data.origen}
+                {...fieldErrorFor(fieldErrors, "origen")}
                 onChange={(e) => handleChange("origen", e.target.value)}
                 className="w-full px-4 py-2 rounded-lg border border-[#d6d3d1] bg-[#ffffff] text-stone-800 focus:ring-2 focus:ring-[#c62828]"
               />
+              {fieldErrors.origen && <p id="origen-error" className="mt-1 text-sm text-red-700">{fieldErrors.origen}</p>}
             </div>
             <div>
               <label className="text-sm text-[#78716c] block mb-1">Destino *</label>
               <input
                 type="text"
                 value={data.destino}
+                {...fieldErrorFor(fieldErrors, "destino")}
                 onChange={(e) => handleChange("destino", e.target.value)}
                 className="w-full px-4 py-2 rounded-lg border border-[#d6d3d1] bg-[#ffffff] text-stone-800 focus:ring-2 focus:ring-[#c62828]"
               />
+              {fieldErrors.destino && <p id="destino-error" className="mt-1 text-sm text-red-700">{fieldErrors.destino}</p>}
             </div>
           </div>
 
@@ -453,6 +516,7 @@ export default function EditViajePage() {
                     Servicio
                     <input
                       value={tarifa.nombre}
+                      {...fieldErrorFor(fieldErrors, `tarifasServicio.${index}.nombre`)}
                       onChange={(event) =>
                         handleChange(
                           "tarifasServicio",
@@ -468,12 +532,14 @@ export default function EditViajePage() {
                       className="mt-1 w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm text-stone-900"
                       required
                     />
+                    {fieldErrors[`tarifasServicio.${index}.nombre`] && <p id={`tarifasServicio.${index}.nombre-error`} className="mt-1 text-sm text-red-700">{fieldErrors[`tarifasServicio.${index}.nombre`]}</p>}
                   </label>
                   <label className="text-xs font-medium text-stone-600">
                     Desde asiento
                     <input
                       type="number"
                       value={tarifa.asientoDesde}
+                      {...fieldErrorFor(fieldErrors, `tarifasServicio.${index}.asientoDesde`)}
                       onChange={(event) =>
                         handleChange(
                           "tarifasServicio",
@@ -489,12 +555,14 @@ export default function EditViajePage() {
                       className="mt-1 w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm text-stone-900"
                       required
                     />
+                    {fieldErrors[`tarifasServicio.${index}.asientoDesde`] && <p id={`tarifasServicio.${index}.asientoDesde-error`} className="mt-1 text-sm text-red-700">{fieldErrors[`tarifasServicio.${index}.asientoDesde`]}</p>}
                   </label>
                   <label className="text-xs font-medium text-stone-600">
                     Hasta asiento
                     <input
                       type="number"
                       value={tarifa.asientoHasta}
+                      {...fieldErrorFor(fieldErrors, `tarifasServicio.${index}.asientoHasta`)}
                       onChange={(event) =>
                         handleChange(
                           "tarifasServicio",
@@ -510,12 +578,14 @@ export default function EditViajePage() {
                       className="mt-1 w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm text-stone-900"
                       required
                     />
+                    {fieldErrors[`tarifasServicio.${index}.asientoHasta`] && <p id={`tarifasServicio.${index}.asientoHasta-error`} className="mt-1 text-sm text-red-700">{fieldErrors[`tarifasServicio.${index}.asientoHasta`]}</p>}
                   </label>
                   <label className="text-xs font-medium text-stone-600">
                     Precio final (Bs, IVA incluido)
                     <input
                       type="number"
                       value={tarifa.precio}
+                      {...fieldErrorFor(fieldErrors, `tarifasServicio.${index}.precio`)}
                       onChange={(event) =>
                         handleChange(
                           "tarifasServicio",
@@ -533,6 +603,7 @@ export default function EditViajePage() {
                       className="mt-1 w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm text-stone-900"
                       required
                     />
+                    {fieldErrors[`tarifasServicio.${index}.precio`] && <p id={`tarifasServicio.${index}.precio-error`} className="mt-1 text-sm text-red-700">{fieldErrors[`tarifasServicio.${index}.precio`]}</p>}
                   </label>
                   <button
                     type="button"

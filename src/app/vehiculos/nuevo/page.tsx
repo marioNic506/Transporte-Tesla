@@ -8,8 +8,43 @@ import { ArrowLeft, Save, CheckCircle, Plus } from "lucide-react";
 import Link from "next/link";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { uploadImage } from "@/lib/upload-image";
+import {
+  anioVehiculoSchema,
+  asientosPisoSchema,
+  capacidadVehiculoSchema,
+  caracteristicasVehiculoSchema,
+  descripcionVehiculoSchema,
+  fieldErrorFor,
+  getConvexErrorMessage,
+  getFieldErrors,
+  nombreVehiculoSchema,
+  patenteVehiculoSchema,
+  trimmedText,
+  type FieldErrors,
+} from "@/lib/validators";
+import { z } from "zod";
 
 type EstadoVehiculo = "OPERATIVO" | "MANTENIMIENTO" | "FUERA_SERVICIO";
+
+const vehiculoSchema = z.object({
+  nombre: nombreVehiculoSchema,
+  marcaVehiculoId: z.string().trim().min(1, "Selecciona una marca."),
+  tipoVehiculoId: z.string().trim().min(1, "Selecciona un tipo de vehículo."),
+  patente: patenteVehiculoSchema,
+  capacidad: capacidadVehiculoSchema,
+  asientosPiso1: asientosPisoSchema,
+  anio: anioVehiculoSchema,
+  descripcion: descripcionVehiculoSchema,
+  caracteristicas: caracteristicasVehiculoSchema,
+}).superRefine(({ capacidad, asientosPiso1 }, context) => {
+  if (asientosPiso1 >= capacidad) {
+    context.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ["asientosPiso1"],
+      message: "Los asientos del piso inferior deben ser menos que la capacidad total.",
+    });
+  }
+});
 
 export default function NuevoVehiculoPage() {
   const router = useRouter();
@@ -42,6 +77,11 @@ export default function NuevoVehiculoPage() {
 
   const [error, setError] = useState("");
   const [success, setSuccess] = useState(false);
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
+  const [saving, setSaving] = useState(false);
+
+  const clearFieldError = (field: string) =>
+    setFieldErrors((current) => ({ ...current, [field]: "" }));
 
   // Modales
   const [showMarcaModal, setShowMarcaModal] = useState(false);
@@ -57,28 +97,27 @@ export default function NuevoVehiculoPage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
+    const parsed = vehiculoSchema.safeParse({
+      nombre,
+      marcaVehiculoId,
+      tipoVehiculoId,
+      patente,
+      capacidad,
+      asientosPiso1,
+      anio,
+      descripcion,
+      caracteristicas,
+    });
+    if (!parsed.success) {
+      setFieldErrors(getFieldErrors(parsed.error));
+      setError("Revisa los campos indicados antes de guardar.");
+      return;
+    }
+    setFieldErrors({});
     const imagenesSubidas: Id<"_storage">[] = [];
-    const capacidadBus = Number(capacidad);
-    const asientosInferiores = Number(asientosPiso1);
-
-    if (!nombre.trim() || !marcaVehiculoId || !tipoVehiculoId) {
-      setError("El nombre, la marca y el tipo de vehículo son obligatorios.");
-      return;
-    }
-    if (
-      !Number.isInteger(capacidadBus) ||
-      capacidadBus < 2 ||
-      !Number.isInteger(asientosInferiores) ||
-      asientosInferiores < 1 ||
-      asientosInferiores >= capacidadBus
-    ) {
-      setError(
-        "Registra una capacidad de al menos dos asientos y una cantidad válida para el piso inferior."
-      );
-      return;
-    }
 
     try {
+      setSaving(true);
       const fotoExteriorStorageId = fotoExterior
         ? await uploadImage(fotoExterior, () => generarUrlImagen({}))
         : undefined;
@@ -88,19 +127,16 @@ export default function NuevoVehiculoPage() {
         : undefined;
       if (fotoInteriorStorageId) imagenesSubidas.push(fotoInteriorStorageId);
       await crearVehiculo({
-        nombre,
-        marcaVehiculoId: marcaVehiculoId as Id<"marcas_vehiculos">,
-        tipoVehiculoId: tipoVehiculoId as Id<"tipos_vehiculo">,
-        patente: patente || undefined,
-        capacidad: capacidadBus,
+        nombre: parsed.data.nombre,
+        marcaVehiculoId: parsed.data.marcaVehiculoId as Id<"marcas_vehiculos">,
+        tipoVehiculoId: parsed.data.tipoVehiculoId as Id<"tipos_vehiculo">,
+        patente: parsed.data.patente || undefined,
+        capacidad: parsed.data.capacidad,
         pisos,
-        asientosPiso1: asientosInferiores,
-        anio: anio ? Number(anio) : undefined,
-        descripcion: descripcion.trim() || undefined,
-        caracteristicas: caracteristicas
-          .split("\n")
-          .map((item) => item.trim())
-          .filter(Boolean),
+        asientosPiso1: parsed.data.asientosPiso1,
+        anio: parsed.data.anio,
+        descripcion: parsed.data.descripcion || undefined,
+        caracteristicas: parsed.data.caracteristicas,
         fotoExteriorStorageId,
         fotoInteriorStorageId,
         estado,
@@ -120,13 +156,14 @@ export default function NuevoVehiculoPage() {
           falloLimpieza = true;
         }
       }
-      const mensaje =
-        err instanceof Error ? err.message : "Error al crear el vehículo.";
+      const mensaje = getConvexErrorMessage(err, "Error al crear el vehículo.");
       setError(
         falloLimpieza
           ? `${mensaje} No se pudo limpiar una imagen temporal; contacta a administración.`
           : mensaje,
       );
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -134,15 +171,19 @@ export default function NuevoVehiculoPage() {
      🚗 NUEVA MARCA
   ============================================================ */
   const handleCrearMarca = async () => {
-    if (!nuevaMarca.trim()) return;
+    const parsed = trimmedText("La marca", 1, 60).safeParse(nuevaMarca);
+    if (!parsed.success) {
+      setError(parsed.error.issues[0]?.message ?? "Ingresa una marca válida.");
+      return;
+    }
     setLoadingMarca(true);
     try {
-      const id = await crearMarca({ nombre: nuevaMarca });
+      const id = await crearMarca({ nombre: parsed.data });
       setMarcaVehiculoId(String(id));
       setNuevaMarca("");
       setShowMarcaModal(false);
-    } catch {
-      alert("Error al crear la marca.");
+    } catch (cause) {
+      setError(getConvexErrorMessage(cause, "Error al crear la marca."));
     } finally {
       setLoadingMarca(false);
     }
@@ -152,15 +193,19 @@ export default function NuevoVehiculoPage() {
      🚚 NUEVO TIPO
   ============================================================ */
   const handleCrearTipo = async () => {
-    if (!nuevoTipo.trim()) return;
+    const parsed = trimmedText("El tipo de vehículo", 1, 60).safeParse(nuevoTipo);
+    if (!parsed.success) {
+      setError(parsed.error.issues[0]?.message ?? "Ingresa un tipo válido.");
+      return;
+    }
     setLoadingTipo(true);
     try {
-      const id = await crearTipo({ nombre: nuevoTipo });
+      const id = await crearTipo({ nombre: parsed.data });
       setTipoVehiculoId(String(id));
       setNuevoTipo("");
       setShowTipoModal(false);
-    } catch {
-      alert("Error al crear el tipo de vehículo.");
+    } catch (cause) {
+      setError(getConvexErrorMessage(cause, "Error al crear el tipo de vehículo."));
     } finally {
       setLoadingTipo(false);
     }
@@ -187,6 +232,7 @@ export default function NuevoVehiculoPage() {
 
       {/* FORMULARIO */}
       <form
+        noValidate
         onSubmit={handleSubmit}
         className="w-full max-w-2xl bg-gradient-to-br from-[#102528] to-[#123136] border border-[#e7e5e4]/70 rounded-2xl shadow-2xl p-8 space-y-6 transition-all duration-300 hover:border-[#b91c1c]/50"
       >
@@ -200,18 +246,27 @@ export default function NuevoVehiculoPage() {
           <input
             type="text"
             value={nombre}
-            onChange={(e) => setNombre(e.target.value)}
+            {...fieldErrorFor(fieldErrors, "nombre")}
+            onChange={(e) => {
+              setNombre(e.target.value);
+              clearFieldError("nombre");
+            }}
             placeholder="Ej: Colectivo ALE"
             className="input-dark"
             required
           />
+          {fieldErrors.nombre && <span id="nombre-error" role="alert" className="text-sm text-red-300">{fieldErrors.nombre}</span>}
         </Field>
 
         <Field label="Marca *">
           <div className="flex gap-2">
             <select
               value={marcaVehiculoId}
-              onChange={(e) => setMarcaVehiculoId(e.target.value)}
+              {...fieldErrorFor(fieldErrors, "marcaVehiculoId")}
+              onChange={(e) => {
+                setMarcaVehiculoId(e.target.value);
+                clearFieldError("marcaVehiculoId");
+              }}
               className="input-dark flex-1"
               required
             >
@@ -222,6 +277,7 @@ export default function NuevoVehiculoPage() {
                 </option>
               ))}
             </select>
+            {fieldErrors.marcaVehiculoId && <span id="marcaVehiculoId-error" role="alert" className="text-sm text-red-300">{fieldErrors.marcaVehiculoId}</span>}
             <button
               type="button"
               onClick={() => setShowMarcaModal(true)}
@@ -236,6 +292,7 @@ export default function NuevoVehiculoPage() {
           <div className="flex gap-2">
             <select
               value={tipoVehiculoId}
+              {...fieldErrorFor(fieldErrors, "tipoVehiculoId")}
               onChange={(event) => {
                 const tipoId = event.target.value;
                 const tipo = tipos.find((item) => String(item._id) === tipoId);
@@ -244,6 +301,7 @@ export default function NuevoVehiculoPage() {
                   .replace(/[\u0300-\u036f]/g, "")
                   .toUpperCase() ?? "";
                 setTipoVehiculoId(tipoId);
+                clearFieldError("tipoVehiculoId");
                 const asientosCama = Number(
                   nombreTipoNormalizado.match(/\b(\d+)\s*CAMA\b/)?.[1],
                 );
@@ -263,6 +321,7 @@ export default function NuevoVehiculoPage() {
                 </option>
               ))}
             </select>
+            {fieldErrors.tipoVehiculoId && <span id="tipoVehiculoId-error" role="alert" className="text-sm text-red-300">{fieldErrors.tipoVehiculoId}</span>}
             <button
               type="button"
               onClick={() => setShowTipoModal(true)}
@@ -277,14 +336,19 @@ export default function NuevoVehiculoPage() {
           <input
             type="text"
             value={patente}
+            {...fieldErrorFor(fieldErrors, "patente")}
             onChange={(e) =>
-              setPatente(e.target.value.trim().replace(/\s+/g, "").toUpperCase())
+              {
+                setPatente(e.target.value.trim().replace(/\s+/g, "").toUpperCase());
+                clearFieldError("patente");
+              }
             }
             placeholder="BO-001 o DEMO-BO-005"
             pattern="[A-Za-z0-9]+(-[A-Za-z0-9]+)*"
             title="Usa letras, números y guiones; por ejemplo BO-001 o DEMO-BO-005."
             className="input-dark"
           />
+          {fieldErrors.patente && <span id="patente-error" role="alert" className="text-sm text-red-300">{fieldErrors.patente}</span>}
           <span className="text-xs text-stone-400">
             Código de flota o placa, por ejemplo BO-001 o DEMO-BO-005.
           </span>
@@ -297,9 +361,11 @@ export default function NuevoVehiculoPage() {
             step="1"
             value={capacidad}
             required
+            {...fieldErrorFor(fieldErrors, "capacidad")}
             onChange={(event) => {
               const nextCapacity = event.target.value ? Number(event.target.value) : "";
               setCapacidad(nextCapacity);
+              clearFieldError("capacidad");
               if (!asientosPiso1 && typeof nextCapacity === "number" && nextCapacity > 1) {
                 setAsientosPiso1(Math.ceil(nextCapacity / 2));
               }
@@ -307,6 +373,7 @@ export default function NuevoVehiculoPage() {
             placeholder="Ej: 45"
             className="input-dark"
           />
+          {fieldErrors.capacidad && <span id="capacidad-error" role="alert" className="text-sm text-red-300">{fieldErrors.capacidad}</span>}
         </Field>
 
         <Field label="Pisos del bus">
@@ -323,15 +390,18 @@ export default function NuevoVehiculoPage() {
             max={Number(capacidad) > 1 ? Number(capacidad) - 1 : undefined}
             step="1"
             value={asientosPiso1}
+            {...fieldErrorFor(fieldErrors, "asientosPiso1")}
             onChange={(event) =>
-              setAsientosPiso1(
-                event.target.value ? Number(event.target.value) : ""
-              )
+              {
+                setAsientosPiso1(event.target.value ? Number(event.target.value) : "");
+                clearFieldError("asientosPiso1");
+              }
             }
             placeholder="Ej: 12"
             className="input-dark"
             required
           />
+          {fieldErrors.asientosPiso1 && <span id="asientosPiso1-error" role="alert" className="text-sm text-red-300">{fieldErrors.asientosPiso1}</span>}
           <span className="text-xs text-stone-400">
             Los demás asientos se mostrarán en el piso superior.
           </span>
@@ -344,31 +414,46 @@ export default function NuevoVehiculoPage() {
             max={new Date().getFullYear() + 1}
             step="1"
             value={anio}
-            onChange={(e) => setAnio(e.target.value ? Number(e.target.value) : "")}
+            {...fieldErrorFor(fieldErrors, "anio")}
+            onChange={(e) => {
+              setAnio(e.target.value ? Number(e.target.value) : "");
+              clearFieldError("anio");
+            }}
             placeholder="Ej: 2022"
             className="input-dark"
           />
+          {fieldErrors.anio && <span id="anio-error" role="alert" className="text-sm text-red-300">{fieldErrors.anio}</span>}
         </Field>
 
         <Field label="Descripción">
           <textarea
             value={descripcion}
-            onChange={(e) => setDescripcion(e.target.value)}
+            {...fieldErrorFor(fieldErrors, "descripcion")}
+            onChange={(e) => {
+              setDescripcion(e.target.value);
+              clearFieldError("descripcion");
+            }}
             maxLength={2000}
             rows={3}
             placeholder="Detalles generales del bus"
             className="input-dark"
           />
+          {fieldErrors.descripcion && <span id="descripcion-error" role="alert" className="text-sm text-red-300">{fieldErrors.descripcion}</span>}
         </Field>
 
         <Field label="Características (una por línea)">
           <textarea
             value={caracteristicas}
-            onChange={(e) => setCaracteristicas(e.target.value)}
+            {...fieldErrorFor(fieldErrors, "caracteristicas")}
+            onChange={(e) => {
+              setCaracteristicas(e.target.value);
+              clearFieldError("caracteristicas");
+            }}
             rows={4}
             placeholder={"Aire acondicionado\nAsientos reclinables\nBaño"}
             className="input-dark"
           />
+          {fieldErrors.caracteristicas && <span id="caracteristicas-error" role="alert" className="text-sm text-red-300">{fieldErrors.caracteristicas}</span>}
           <span className="text-xs text-stone-400">Hasta 20 características.</span>
         </Field>
 
@@ -417,10 +502,11 @@ export default function NuevoVehiculoPage() {
           </Link>
           <button
             type="submit"
+            disabled={saving}
             className="btn-teal px-5 py-2.5 flex items-center gap-2 font-semibold"
           >
             <Save size={18} />
-            Guardar Vehículo
+            {saving ? "Guardando..." : "Guardar Vehículo"}
           </button>
         </div>
       </form>

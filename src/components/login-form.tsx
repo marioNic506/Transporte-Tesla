@@ -7,6 +7,29 @@ import { useAuthActions } from "@convex-dev/auth/react";
 import { useConvexAuth, useQuery } from "convex/react";
 import { api } from "@convex/_generated/api";
 import { CIUDADES_POR_DEPARTAMENTO } from "@convex/bolivia_locations";
+import {
+  ciNitBoliviaSchema,
+  correoRequeridoSchema,
+  fieldErrorFor,
+  getConvexErrorMessage,
+  getFieldErrors,
+  telefonoBoliviaSchema,
+  trimmedText,
+  type FieldErrors,
+} from "@/lib/validators";
+import { z } from "zod";
+
+const authCredentialsSchema = z.object({
+  email: correoRequeridoSchema,
+  password: z.string().min(8, "La contraseña debe tener al menos 8 caracteres.").max(128, "La contraseña no puede superar 128 caracteres."),
+});
+
+const signupDetailsSchema = z.object({
+  name: trimmedText("El nombre completo", 2, 120),
+  phone: telefonoBoliviaSchema,
+  documentNumber: ciNitBoliviaSchema,
+  address: trimmedText("La dirección", 2, 200),
+});
 
 type Role = "admin" | "vendedor" | "cliente";
 const homeByRole: Record<Role, string> = {
@@ -27,6 +50,7 @@ export default function LoginForm({
   const [role, setRole] = useState<Role>(adminOnly ? "admin" : "cliente");
   const [pendingRole, setPendingRole] = useState<Role | null>(null);
   const [error, setError] = useState("");
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [busy, setBusy] = useState(false);
   const [rejectingSession, setRejectingSession] = useState(false);
   const user = useQuery(api.authz.currentUser, isAuthenticated ? {} : "skip");
@@ -41,11 +65,12 @@ export default function LoginForm({
       ? user.role === "admin"
       : user.role === "cliente" || user.role === "vendedor");
 
+  function clearFieldError(field: string) {
+    setFieldErrors((current) => ({ ...current, [field]: "" }));
+  }
+
   function authErrorMessage(cause: unknown) {
-    const message =
-      cause instanceof Error
-        ? cause.message.replace(/^Uncaught Error:\s*/, "")
-        : "";
+    const message = getConvexErrorMessage(cause, "");
     if (
       flow === "signUp" &&
       /InvalidAccountId/i.test(message)
@@ -98,11 +123,7 @@ export default function LoginForm({
           setError(message);
         })
         .catch((cause) => {
-          setError(
-            cause instanceof Error
-              ? cause.message.replace(/^Uncaught Error:\s*/, "")
-              : "No se pudo validar el tipo de cuenta.",
-          );
+          setError(getConvexErrorMessage(cause, "No se pudo validar el tipo de cuenta."));
         })
         .finally(() => {
           setBusy(false);
@@ -138,22 +159,77 @@ export default function LoginForm({
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError("");
+    setFieldErrors({});
+    const formData = new FormData(event.currentTarget);
+    const email = String(formData.get("email") ?? "");
+    const password = String(
+      formData.get(flow === "reset" ? "newPassword" : "password") ?? "",
+    );
+    const credentials = authCredentialsSchema.safeParse({ email, password });
+    const errors: FieldErrors = credentials.success
+      ? {}
+      : getFieldErrors(credentials.error);
+    if (flow === "reset" && errors.password) {
+      errors.newPassword = errors.password;
+      delete errors.password;
+    }
+
+    if (flow === "signUp" && (!adminOnly || !setupStatus?.adminRecoveryAvailable)) {
+      const requiredDetails =
+        !adminOnly && role === "vendedor"
+          ? {
+              name: formData.get("name"),
+              phone: formData.get("phone"),
+              documentNumber: formData.get("documentNumber"),
+              address: formData.get("address"),
+            }
+          : { name: formData.get("name") };
+      const detailsSchema =
+        !adminOnly && role === "vendedor"
+          ? signupDetailsSchema
+          : z.object({ name: trimmedText("El nombre completo", 2, 120) });
+      const details = detailsSchema.safeParse(requiredDetails);
+      if (!details.success) Object.assign(errors, getFieldErrors(details.error));
+      else {
+        if ("phone" in requiredDetails) {
+          formData.set("phone", String(formData.get("phone") ?? "").trim());
+        }
+        if ("documentNumber" in requiredDetails) {
+          formData.set(
+            "documentNumber",
+            String(formData.get("documentNumber") ?? "").trim().replace(/\s+/g, ""),
+          );
+        }
+      }
+    }
+
+    if (Object.keys(errors).length > 0) {
+      setFieldErrors(errors);
+      setError("Revisa los campos indicados antes de continuar.");
+      return;
+    }
+
+    formData.set("email", String(formData.get("email") ?? "").trim());
+    if (formData.has("name")) {
+      formData.set("name", String(formData.get("name") ?? "").trim());
+    }
+    if (formData.has("address")) {
+      formData.set("address", String(formData.get("address") ?? "").trim());
+    }
+    formData.set("flow", flow === "reset" ? "reset-verification" : flow);
+    formData.set("accountType", role);
     setBusy(true);
     setRejectingSession(false);
     setPendingRole(role);
-
-    const formData = new FormData(event.currentTarget);
-    formData.set("flow", flow === "reset" ? "reset-verification" : flow);
-    formData.set("accountType", role);
 
     try {
       await signIn("password", formData);
     } catch (cause) {
       setPendingRole(null);
-      const message =
-        cause instanceof Error
-          ? cause.message.replace(/^Uncaught Error:\s*/, "")
-          : "No se pudo completar el acceso. Inténtalo nuevamente.";
+      const message = getConvexErrorMessage(
+        cause,
+        "No se pudo completar el acceso. Inténtalo nuevamente.",
+      );
       if (
         adminOnly &&
         flow === "signIn" &&
@@ -179,11 +255,7 @@ export default function LoginForm({
       await signOut();
       setPendingRole(null);
     } catch (cause) {
-      setError(
-        cause instanceof Error
-          ? cause.message.replace(/^Uncaught Error:\s*/, "")
-          : "No se pudo cerrar la sesión actual.",
-      );
+      setError(getConvexErrorMessage(cause, "No se pudo cerrar la sesión actual."));
     } finally {
       setBusy(false);
     }
@@ -228,6 +300,7 @@ export default function LoginForm({
               onChange={(event) => {
                 setRole(event.target.value as Role);
                 setError("");
+                setFieldErrors({});
               }}
               disabled={busy || hasActiveSession}
               className="mt-1 w-full rounded-lg border border-stone-300 bg-white px-3 py-2.5"
@@ -278,7 +351,7 @@ export default function LoginForm({
             </button>
           </div>
         ) : (
-          <form onSubmit={submit} className="mt-6 space-y-4">
+          <form noValidate onSubmit={submit} className="mt-6 space-y-4">
             {adminOnly && flow === "signUp" && setupStatus === undefined ? (
               <p className="rounded-lg bg-stone-50 px-3 py-2 text-sm text-stone-600">
                 Verificando si hace falta activar la cuenta inicial…
@@ -292,9 +365,10 @@ export default function LoginForm({
                       <select
                         name="accountType"
                         value={role}
-                        onChange={(event) =>
-                          setRole(event.target.value as Role)
-                        }
+                        onChange={(event) => {
+                          setRole(event.target.value as Role);
+                          setFieldErrors({});
+                        }}
                         className="mt-1 w-full rounded-lg border border-stone-300 bg-white px-3 py-2.5"
                       >
                         <option value="cliente">Cliente</option>
@@ -311,8 +385,11 @@ export default function LoginForm({
                         name="name"
                         autoComplete="name"
                         required
+                        {...fieldErrorFor(fieldErrors, "name")}
+                        onChange={() => clearFieldError("name")}
                         className="mt-1 w-full rounded-lg border border-stone-300 px-3 py-2.5"
                       />
+                      {fieldErrors.name && <span id="name-error" className="mt-1 block text-sm text-red-700">{fieldErrors.name}</span>}
                     </label>
                   )}
                   {role === "vendedor" && (
@@ -324,8 +401,11 @@ export default function LoginForm({
                           type="tel"
                           autoComplete="tel"
                           required
+                          {...fieldErrorFor(fieldErrors, "phone")}
+                          onChange={() => clearFieldError("phone")}
                           className="mt-1 w-full rounded-lg border border-stone-300 px-3 py-2.5"
                         />
+                        {fieldErrors.phone && <span id="phone-error" className="mt-1 block text-sm text-red-700">{fieldErrors.phone}</span>}
                       </label>
                       <label className="block text-sm font-medium text-stone-700">
                         CI / documento de identidad
@@ -333,8 +413,11 @@ export default function LoginForm({
                           name="documentNumber"
                           autoComplete="off"
                           required
+                          {...fieldErrorFor(fieldErrors, "documentNumber")}
+                          onChange={() => clearFieldError("documentNumber")}
                           className="mt-1 w-full rounded-lg border border-stone-300 px-3 py-2.5"
                         />
+                        {fieldErrors.documentNumber && <span id="documentNumber-error" className="mt-1 block text-sm text-red-700">{fieldErrors.documentNumber}</span>}
                       </label>
                       <label className="block text-sm font-medium text-stone-700">
                         Dirección
@@ -342,8 +425,11 @@ export default function LoginForm({
                           name="address"
                           autoComplete="street-address"
                           required
+                          {...fieldErrorFor(fieldErrors, "address")}
+                          onChange={() => clearFieldError("address")}
                           className="mt-1 w-full rounded-lg border border-stone-300 px-3 py-2.5"
                         />
+                        {fieldErrors.address && <span id="address-error" className="mt-1 block text-sm text-red-700">{fieldErrors.address}</span>}
                       </label>
                       <label className="block text-sm font-medium text-stone-700">
                         Ciudad/departamento donde operas
@@ -401,8 +487,11 @@ export default function LoginForm({
                 type="email"
                 autoComplete="email"
                 required
+                {...fieldErrorFor(fieldErrors, "email")}
+                onChange={() => clearFieldError("email")}
                 className="mt-1 w-full rounded-lg border border-stone-300 px-3 py-2.5"
               />
+              {fieldErrors.email && <span id="email-error" className="mt-1 block text-sm text-red-700">{fieldErrors.email}</span>}
             </label>
             {flow === "reset" && (
               <label className="block text-sm font-medium text-stone-700">
@@ -425,8 +514,17 @@ export default function LoginForm({
                 }
                 minLength={8}
                 required
+                {...fieldErrorFor(fieldErrors, flow === "reset" ? "newPassword" : "password")}
+                onChange={() =>
+                  clearFieldError(flow === "reset" ? "newPassword" : "password")
+                }
                 className="mt-1 w-full rounded-lg border border-stone-300 px-3 py-2.5"
               />
+              {fieldErrors[flow === "reset" ? "newPassword" : "password"] && (
+                <span id={`${flow === "reset" ? "newPassword" : "password"}-error`} className="mt-1 block text-sm text-red-700">
+                  {fieldErrors[flow === "reset" ? "newPassword" : "password"]}
+                </span>
+              )}
             </label>
 
             {error && (
@@ -483,6 +581,7 @@ export default function LoginForm({
               }
               setFlow(flow === "signIn" ? "signUp" : "signIn");
               setError("");
+              setFieldErrors({});
             }}
             hidden={
               adminOnly &&
@@ -507,6 +606,7 @@ export default function LoginForm({
             onClick={() => {
               setFlow("reset");
               setError("");
+              setFieldErrors({});
             }}
             className="mt-2 w-full text-sm font-medium text-stone-600 hover:text-[#b91c1c] hover:underline"
           >
@@ -519,6 +619,7 @@ export default function LoginForm({
             onClick={() => {
               setFlow("signIn");
               setError("");
+              setFieldErrors({});
             }}
             className="mt-2 w-full text-sm font-medium text-stone-600 hover:text-[#b91c1c] hover:underline"
           >

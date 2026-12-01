@@ -9,6 +9,25 @@ import Link from "next/link";
 import type { Id } from "@convex/_generated/dataModel";
 import { calcularTotalesPasajes } from "@convex/lib/ticketTotals";
 import { tarifaParaAsiento } from "@convex/lib/serviceFares";
+import {
+  ciNitBoliviaSchema,
+  correoSchema,
+  fieldErrorFor,
+  getConvexErrorMessage,
+  getFieldErrors,
+  montoBobSchema,
+  telefonoBoliviaSchema,
+  trimmedText,
+  type FieldErrors,
+} from "@/lib/validators";
+import { z } from "zod";
+
+const pasajeroRapidoSchema = z.object({
+  nombre: trimmedText("El nombre completo", 2, 120),
+  ci: ciNitBoliviaSchema,
+  telefono: telefonoBoliviaSchema,
+  email: correoSchema,
+});
 
 type ItemVenta = {
   viajeId: Id<"viajes">;
@@ -58,6 +77,7 @@ export default function NuevaFacturaVentaPage() {
   const [telefonoPasajero, setTelefonoPasajero] = useState("");
   const [emailPasajero, setEmailPasajero] = useState("");
   const [savingPassenger, setSavingPassenger] = useState(false);
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [success, setSuccess] = useState("");
   const [tipoComprobante, setTipoComprobante] = useState<
     "FACTURA_A" | "FACTURA_B" | "FACTURA_C"
@@ -109,30 +129,29 @@ export default function NuevaFacturaVentaPage() {
     event.preventDefault();
     setError("");
     setSuccess("");
+    setFieldErrors({});
 
     if (!clientesQuery) {
       setError("Espera a que cargue la lista de pasajeros e inténtalo otra vez.");
       return;
     }
 
-    const nombre = nombrePasajero.trim();
-    const documento = ciPasajero.replace(/\D/g, "");
-    const telefono = telefonoPasajero.trim();
-    if (nombre.length < 2) {
-      setError("Ingresa el nombre completo del pasajero.");
+    const parsedPassenger = pasajeroRapidoSchema.safeParse({
+      nombre: nombrePasajero,
+      ci: ciPasajero,
+      telefono: telefonoPasajero,
+      email: emailPasajero,
+    });
+    if (!parsedPassenger.success) {
+      setFieldErrors(getFieldErrors(parsedPassenger.error));
+      setError("Revisa los campos indicados antes de registrar al pasajero.");
       return;
     }
-    if (documento.length < 5 || documento.length > 15) {
-      setError("La CI debe tener entre 5 y 15 dígitos.");
-      return;
-    }
-    if (!telefono) {
-      setError("Ingresa un número de teléfono de contacto.");
-      return;
-    }
+    const { nombre, ci: documento, telefono, email } = parsedPassenger.data;
+    const documentoNormalizado = documento.replace(/\D/g, "");
 
     const existente = clientes.find(
-      (cliente) => cliente.cuit.replace(/\D/g, "") === documento
+      (cliente) => cliente.cuit.replace(/\D/g, "") === documentoNormalizado
     );
     if (existente) {
       if (existente.estado !== "ACTIVO") {
@@ -156,7 +175,7 @@ export default function NuevaFacturaVentaPage() {
         cuit: documento,
         direccion: "",
         telefono,
-        email: emailPasajero.trim(),
+        email,
         estado: "ACTIVO",
       });
       setPasajeroCreado({
@@ -174,11 +193,11 @@ export default function NuevaFacturaVentaPage() {
       setMostrarAltaRapida(false);
       setSuccess("Pasajero registrado y seleccionado. Elige la salida y el asiento.");
     } catch (err) {
-      const message =
-        err instanceof Error ? err.message : "No se pudo registrar al pasajero.";
+      const message = getConvexErrorMessage(err, "No se pudo registrar al pasajero.");
       if (message.includes("Ya existe un pasajero")) {
         const pasajeroRegistrado = clientes.find(
-          (cliente) => cliente.cuit.replace(/\D/g, "") === documento
+          (cliente) =>
+            cliente.cuit.replace(/\D/g, "") === documentoNormalizado
         );
         if (pasajeroRegistrado?.estado === "ACTIVO") {
           setPasajeroCreado({
@@ -198,6 +217,7 @@ export default function NuevaFacturaVentaPage() {
         }
       } else {
         setError(message);
+        setFieldErrors({});
       }
     } finally {
       setSavingPassenger(false);
@@ -256,10 +276,15 @@ export default function NuevaFacturaVentaPage() {
   // 🔹 Guardar factura
   async function handleGuardar() {
     if (!clienteId || numero.length !== 12 || items.length === 0) {
+      setFieldErrors({
+        ...fieldErrors,
+        ...(!clienteId ? { clienteId: "Selecciona un pasajero." } : {}),
+      });
       setError("Completa pasajero, número y al menos un asiento.");
       return;
     }
-    if (items.some((item) => item.precioUnitario <= 0)) {
+    setFieldErrors({});
+    if (items.some((item) => !montoBobSchema.safeParse(item.precioUnitario).success)) {
       setError(
         "Cada salida debe tener un precio por pasaje configurado."
       );
@@ -291,9 +316,7 @@ export default function NuevaFacturaVentaPage() {
       });
       router.push("/facturas-ventas");
     } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Error al crear la factura."
-      );
+      setError(getConvexErrorMessage(err, "Error al crear la factura."));
     } finally {
       setSaving(false);
     }
@@ -355,6 +378,7 @@ export default function NuevaFacturaVentaPage() {
             </div>
             {mostrarAltaRapida ? (
               <form
+                noValidate
                 onSubmit={handleRegistrarPasajeroRapido}
                 className="space-y-3 rounded-xl border border-red-100 bg-red-50/50 p-4"
               >
@@ -368,13 +392,18 @@ export default function NuevaFacturaVentaPage() {
                       autoComplete="name"
                       required
                       value={nombrePasajero}
-                      onChange={(event) => setNombrePasajero(event.target.value)}
+                      {...fieldErrorFor(fieldErrors, "nombre")}
+                      onChange={(event) => {
+                        setNombrePasajero(event.target.value);
+                        setFieldErrors((current) => ({ ...current, nombre: "" }));
+                      }}
                       className="w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-stone-800"
                     />
+                    {fieldErrors.nombre && <p id="nombre-error" className="mt-1 text-sm text-red-700">{fieldErrors.nombre}</p>}
                   </div>
                   <div>
                     <label htmlFor="pasajero-ci" className="mb-1 block text-sm text-stone-700">
-                      CI *
+                      CI / NIT *
                     </label>
                     <input
                       id="pasajero-ci"
@@ -383,10 +412,15 @@ export default function NuevaFacturaVentaPage() {
                       required
                       maxLength={18}
                       value={ciPasajero}
-                      onChange={(event) => setCiPasajero(event.target.value)}
+                      {...fieldErrorFor(fieldErrors, "ci")}
+                      onChange={(event) => {
+                        setCiPasajero(event.target.value);
+                        setFieldErrors((current) => ({ ...current, ci: "" }));
+                      }}
                       placeholder="Número de cédula"
                       className="w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-stone-800"
                     />
+                    {fieldErrors.ci && <p id="ci-error" className="mt-1 text-sm text-red-700">{fieldErrors.ci}</p>}
                   </div>
                   <div>
                     <label htmlFor="pasajero-telefono" className="mb-1 block text-sm text-stone-700">
@@ -398,10 +432,15 @@ export default function NuevaFacturaVentaPage() {
                       autoComplete="tel"
                       required
                       value={telefonoPasajero}
-                      onChange={(event) => setTelefonoPasajero(event.target.value)}
+                      {...fieldErrorFor(fieldErrors, "telefono")}
+                      onChange={(event) => {
+                        setTelefonoPasajero(event.target.value);
+                        setFieldErrors((current) => ({ ...current, telefono: "" }));
+                      }}
                       placeholder="Ej.: 7XXXXXXX"
                       className="w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-stone-800"
                     />
+                    {fieldErrors.telefono && <p id="telefono-error" className="mt-1 text-sm text-red-700">{fieldErrors.telefono}</p>}
                   </div>
                   <div>
                     <label htmlFor="pasajero-email" className="mb-1 block text-sm text-stone-700">
@@ -412,9 +451,14 @@ export default function NuevaFacturaVentaPage() {
                       type="email"
                       autoComplete="email"
                       value={emailPasajero}
-                      onChange={(event) => setEmailPasajero(event.target.value)}
+                      {...fieldErrorFor(fieldErrors, "email")}
+                      onChange={(event) => {
+                        setEmailPasajero(event.target.value);
+                        setFieldErrors((current) => ({ ...current, email: "" }));
+                      }}
                       className="w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-stone-800"
                     />
+                    {fieldErrors.email && <p id="email-error" className="mt-1 text-sm text-red-700">{fieldErrors.email}</p>}
                   </div>
                 </div>
                 <div className="flex flex-wrap gap-2">
@@ -436,36 +480,41 @@ export default function NuevaFacturaVentaPage() {
                 </div>
               </form>
             ) : (
-              <select
-                id="pasajero-existente"
-                value={clienteId}
-                onChange={(e) => {
-                  setClienteId(e.target.value as Id<"clientes_ventas">);
-                  setItems([]);
-                  setError("");
-                  setSuccess("");
-                }}
-                className="w-full rounded-lg border border-[#d6d3d1] bg-white px-3 py-2 text-stone-800 focus:ring-2 focus:ring-[#c62828]"
-              >
-                <option value="">Seleccionar pasajero</option>
-                {pasajeroCreado &&
-                  !clientes.some((cliente) => cliente._id === pasajeroCreado._id) && (
-                    <option value={pasajeroCreado._id}>
-                      {pasajeroCreado.alias
-                        ? `${pasajeroCreado.alias} (${pasajeroCreado.razonSocial})`
-                        : pasajeroCreado.razonSocial}
-                    </option>
-                  )}
-                {clientes
-                  .filter((cliente) => cliente.estado === "ACTIVO")
-                  .map((cliente) => (
-                    <option key={cliente._id} value={cliente._id}>
-                      {cliente.alias
-                        ? `${cliente.alias} (${cliente.razonSocial})`
-                        : cliente.razonSocial}
-                    </option>
-                  ))}
-              </select>
+              <>
+                <select
+                  id="pasajero-existente"
+                  value={clienteId}
+                  {...fieldErrorFor(fieldErrors, "clienteId")}
+                  onChange={(e) => {
+                    setClienteId(e.target.value as Id<"clientes_ventas">);
+                    setItems([]);
+                    setError("");
+                    setFieldErrors((current) => ({ ...current, clienteId: "" }));
+                    setSuccess("");
+                  }}
+                  className="w-full rounded-lg border border-[#d6d3d1] bg-white px-3 py-2 text-stone-800 focus:ring-2 focus:ring-[#c62828]"
+                >
+                  <option value="">Seleccionar pasajero</option>
+                  {pasajeroCreado &&
+                    !clientes.some((cliente) => cliente._id === pasajeroCreado._id) && (
+                      <option value={pasajeroCreado._id}>
+                        {pasajeroCreado.alias
+                          ? `${pasajeroCreado.alias} (${pasajeroCreado.razonSocial})`
+                          : pasajeroCreado.razonSocial}
+                      </option>
+                    )}
+                  {clientes
+                    .filter((cliente) => cliente.estado === "ACTIVO")
+                    .map((cliente) => (
+                      <option key={cliente._id} value={cliente._id}>
+                        {cliente.alias
+                          ? `${cliente.alias} (${cliente.razonSocial})`
+                          : cliente.razonSocial}
+                      </option>
+                    ))}
+                </select>
+                {fieldErrors.clienteId && <p id="clienteId-error" className="mt-1 text-sm text-red-700">{fieldErrors.clienteId}</p>}
+              </>
             )}
           </div>
 

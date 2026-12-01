@@ -6,6 +6,29 @@ import { api } from "../../../../convex/_generated/api";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, Save } from "lucide-react";
 import Link from "next/link";
+import {
+  ciNitBoliviaSchema,
+  correoSchema,
+  fieldErrorFor,
+  getConvexErrorMessage,
+  getFieldErrors,
+  telefonoBoliviaSchema,
+  trimmedText,
+  type FieldErrors,
+} from "@/lib/validators";
+import { z } from "zod";
+
+const clienteSchema = z.object({
+  alias: z.string().trim().max(80, "El nombre para el boleto no puede superar 80 caracteres."),
+  razonSocial: trimmedText("El nombre completo", 2, 120),
+  cuit: ciNitBoliviaSchema,
+  direccion: trimmedText("La dirección", 2, 200),
+  telefono: telefonoBoliviaSchema,
+  email: correoSchema,
+  provincia: z.string().trim().max(80, "El departamento no puede superar 80 caracteres."),
+  ciudad: z.string().trim().max(80, "La ciudad no puede superar 80 caracteres."),
+  codigoPostal: z.string().trim().max(20, "El código postal no puede superar 20 caracteres."),
+});
 
 export default function NuevoClienteVentas() {
   const router = useRouter();
@@ -25,40 +48,44 @@ export default function NuevoClienteVentas() {
 
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
+
+  const clearFieldError = (field: string) =>
+    setFieldErrors((current) => ({ ...current, [field]: "" }));
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-
-    if (!razonSocial || !cuit || !direccion || !telefono) {
-      setError("Por favor completa todos los campos obligatorios (*).");
+    setError("");
+    const parsed = clienteSchema.safeParse({
+      alias,
+      razonSocial,
+      cuit,
+      direccion,
+      telefono,
+      email,
+      provincia,
+      ciudad,
+      codigoPostal,
+    });
+    if (!parsed.success) {
+      setFieldErrors(getFieldErrors(parsed.error));
+      setError("Revisa los campos indicados antes de guardar.");
       return;
     }
+    setFieldErrors({});
 
     setLoading(true);
-    setError("");
 
     try {
       await crear({
-        alias,
-        razonSocial,
-        cuit,
-        direccion,
-        telefono,
-        email,
-        provincia,
-        ciudad,
-        codigoPostal,
+        ...parsed.data,
         estado,
       });
 
       router.push("/clientes-ventas");
     } catch (err) {
       console.error("❌ Error en crear cliente:", err);
-      setError(
-        err instanceof Error
-          ? err.message.replace(/^Uncaught Error:\s*/, "")
-          : "Error al guardar el pasajero.",
-      );
+      setError(getConvexErrorMessage(err, "Error al guardar el pasajero."));
     } finally {
       setLoading(false);
     }
@@ -86,7 +113,7 @@ export default function NuevoClienteVentas() {
           </div>
         )}
 
-        <form onSubmit={handleSubmit} className="grid gap-4">
+        <form noValidate onSubmit={handleSubmit} className="grid gap-4">
           {/* Nombre */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
@@ -94,17 +121,27 @@ export default function NuevoClienteVentas() {
               <input
                 className="w-full px-4 py-2 rounded-lg border border-stone-300 bg-white"
                 value={alias}
-                onChange={(e) => setAlias(e.target.value)}
+                {...fieldErrorFor(fieldErrors, "alias")}
+                onChange={(e) => {
+                  setAlias(e.target.value);
+                  clearFieldError("alias");
+                }}
                 placeholder="Ej.: María"
               />
+              {fieldErrors.alias && <p id="alias-error" className="mt-1 text-sm text-red-700">{fieldErrors.alias}</p>}
             </div>
             <div>
               <label className="text-sm mb-1 block text-stone-700">Nombre completo *</label>
               <input
                 className="w-full px-4 py-2 rounded-lg border border-stone-300 bg-white"
                 value={razonSocial}
-                onChange={(e) => setRazonSocial(e.target.value)}
+                {...fieldErrorFor(fieldErrors, "razonSocial")}
+                onChange={(e) => {
+                  setRazonSocial(e.target.value);
+                  clearFieldError("razonSocial");
+                }}
               />
+              {fieldErrors.razonSocial && <p id="razonSocial-error" className="mt-1 text-sm text-red-700">{fieldErrors.razonSocial}</p>}
             </div>
           </div>
 
@@ -115,9 +152,14 @@ export default function NuevoClienteVentas() {
               <input
                 className="w-full px-4 py-2 rounded-lg border border-stone-300 bg-white"
                 value={cuit}
-                onChange={(e) => setCuit(e.target.value)}
+                {...fieldErrorFor(fieldErrors, "cuit")}
+                onChange={(e) => {
+                  setCuit(e.target.value);
+                  clearFieldError("cuit");
+                }}
                 placeholder="Número de documento boliviano"
               />
+              {fieldErrors.cuit && <p id="cuit-error" className="mt-1 text-sm text-red-700">{fieldErrors.cuit}</p>}
             </div>
             <div>
               <label className="text-sm mb-1 block text-stone-700">Celular *</label>
@@ -127,9 +169,14 @@ export default function NuevoClienteVentas() {
                 autoComplete="tel"
                 className="w-full px-4 py-2 rounded-lg border border-stone-300 bg-white"
                 value={telefono}
-                onChange={(e) => setTelefono(e.target.value)}
+                {...fieldErrorFor(fieldErrors, "telefono")}
+                onChange={(e) => {
+                  setTelefono(e.target.value);
+                  clearFieldError("telefono");
+                }}
                 placeholder="Ej.: 7XXXXXXX"
               />
+              {fieldErrors.telefono && <p id="telefono-error" className="mt-1 text-sm text-red-700">{fieldErrors.telefono}</p>}
             </div>
           </div>
 
@@ -139,8 +186,13 @@ export default function NuevoClienteVentas() {
             <input
               className="w-full px-4 py-2 rounded-lg border border-stone-300 bg-white"
               value={direccion}
-              onChange={(e) => setDireccion(e.target.value)}
+              {...fieldErrorFor(fieldErrors, "direccion")}
+              onChange={(e) => {
+                setDireccion(e.target.value);
+                clearFieldError("direccion");
+              }}
             />
+            {fieldErrors.direccion && <p id="direccion-error" className="mt-1 text-sm text-red-700">{fieldErrors.direccion}</p>}
           </div>
           <div>
             <label className="text-sm mb-1 block">Correo electrónico</label>
@@ -148,9 +200,14 @@ export default function NuevoClienteVentas() {
               type="email"
               className="w-full px-4 py-2 rounded-lg border border-stone-300 bg-white"
               value={email}
-              onChange={(e) => setEmail(e.target.value)}
+              {...fieldErrorFor(fieldErrors, "email")}
+              onChange={(e) => {
+                setEmail(e.target.value);
+                clearFieldError("email");
+              }}
               placeholder="cliente@empresa.com"
             />
+            {fieldErrors.email && <p id="email-error" className="mt-1 text-sm text-red-700">{fieldErrors.email}</p>}
           </div>
 
           {/* Provincia + Ciudad + CP */}
@@ -160,26 +217,41 @@ export default function NuevoClienteVentas() {
               <input
                 className="w-full px-4 py-2 rounded-lg border border-stone-300 bg-white"
                 value={provincia}
-                onChange={(e) => setProvincia(e.target.value)}
+                {...fieldErrorFor(fieldErrors, "provincia")}
+                onChange={(e) => {
+                  setProvincia(e.target.value);
+                  clearFieldError("provincia");
+                }}
                 placeholder="Ej.: Potosí"
               />
+              {fieldErrors.provincia && <p id="provincia-error" className="mt-1 text-sm text-red-700">{fieldErrors.provincia}</p>}
             </div>
             <div>
               <label className="text-sm mb-1 block text-stone-700">Ciudad</label>
               <input
                 className="w-full px-4 py-2 rounded-lg border border-stone-300 bg-white"
                 value={ciudad}
-                onChange={(e) => setCiudad(e.target.value)}
+                {...fieldErrorFor(fieldErrors, "ciudad")}
+                onChange={(e) => {
+                  setCiudad(e.target.value);
+                  clearFieldError("ciudad");
+                }}
                 placeholder="Ej.: Potosí"
               />
+              {fieldErrors.ciudad && <p id="ciudad-error" className="mt-1 text-sm text-red-700">{fieldErrors.ciudad}</p>}
             </div>
             <div>
               <label className="text-sm mb-1 block text-stone-700">Código postal (opcional)</label>
               <input
                 className="w-full px-4 py-2 rounded-lg border border-stone-300 bg-white"
                 value={codigoPostal}
-                onChange={(e) => setCodigoPostal(e.target.value)}
+                {...fieldErrorFor(fieldErrors, "codigoPostal")}
+                onChange={(e) => {
+                  setCodigoPostal(e.target.value);
+                  clearFieldError("codigoPostal");
+                }}
               />
+              {fieldErrors.codigoPostal && <p id="codigoPostal-error" className="mt-1 text-sm text-red-700">{fieldErrors.codigoPostal}</p>}
             </div>
           </div>
 
