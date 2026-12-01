@@ -3,8 +3,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
+import Image from "next/image";
 import { usePathname, useRouter } from "next/navigation";
 import { useAuthActions } from "@convex-dev/auth/react";
+import { useQuery } from "convex/react";
+import { api } from "@convex/_generated/api";
 import {
   Bus,
   ClipboardList,
@@ -35,6 +38,7 @@ const menuByRole: Record<Role, MenuGroup[]> = {
       links: [
         { href: "/admin", label: "Administración", icon: Gauge },
         { href: "/admin/vendedores", label: "Cuentas e invitaciones", icon: Users },
+        { href: "/admin/configuracion", label: "Configuración de empresa", icon: Settings },
         { href: "/dashboard", label: "Reportes", icon: ClipboardList },
       ],
     },
@@ -130,14 +134,29 @@ export default function Sidebar({ role }: { role: Role }) {
   const pathname = usePathname();
   const router = useRouter();
   const { signOut } = useAuthActions();
+  const config = useQuery(api.configuracion.obtener, {});
   const [commandOpen, setCommandOpen] = useState(false);
   const [search, setSearch] = useState("");
   const [activeIndex, setActiveIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
 
+  const menuGroups = useMemo(() => {
+    return menuByRole[role]
+      .map((group) => ({
+      ...group,
+      links:
+        role === "admin" &&
+        config?.ocultarTallerYCompras &&
+        group.label === "Flota"
+          ? group.links.filter((link) => link.href !== "/mantenimientos")
+          : group.links,
+      }))
+      .filter((group) => group.links.length > 0);
+  }, [config?.ocultarTallerYCompras, role]);
+
   const filteredGroups = useMemo(() => {
     const term = search.trim().toLocaleLowerCase();
-    return menuByRole[role]
+    return menuGroups
       .map((group) => ({
         ...group,
         links: group.links.filter(
@@ -147,7 +166,7 @@ export default function Sidebar({ role }: { role: Role }) {
         ),
       }))
       .filter((group) => group.links.length > 0);
-  }, [role, search]);
+  }, [menuGroups, search]);
 
   const results = useMemo(
     () => filteredGroups.flatMap((group) => group.links),
@@ -191,13 +210,26 @@ export default function Sidebar({ role }: { role: Role }) {
         href={`/${role === "admin" ? "admin" : role === "vendedor" ? "vendedor" : "cliente"}`}
         className="flex items-center gap-3 border-b border-white/10 p-5"
       >
-        <span className="brand-emblem">
-          <Bus size={22} strokeWidth={2.2} />
+        <span className="brand-emblem overflow-hidden">
+          {config?.logoUrl ? (
+            <Image
+              src={config.logoUrl}
+              alt=""
+              width={44}
+              height={44}
+              unoptimized
+              className="h-full w-full object-contain"
+            />
+          ) : (
+            <Bus size={22} strokeWidth={2.2} />
+          )}
         </span>
         <span>
-          <span className="block text-lg font-bold tracking-wide">TESLA</span>
+          <span className="block text-sm font-bold tracking-wide">
+            {config?.nombreComercial ?? "Transporte Tesla"}
+          </span>
           <span className="block text-[10px] tracking-[0.18em] text-stone-300">
-            POTOSÍ · {roleName[role].toUpperCase()}
+            {(config?.ciudadBase ?? "Potosí").toUpperCase()} · {roleName[role].toUpperCase()}
           </span>
         </span>
       </Link>
@@ -220,7 +252,7 @@ export default function Sidebar({ role }: { role: Role }) {
       </div>
 
       <nav className="flex-1 space-y-6 py-5">
-        {menuByRole[role].map((group) => (
+        {menuGroups.map((group) => (
           <section key={group.label}>
             <h2 className="px-4 pb-2 text-xs font-semibold uppercase tracking-wider text-red-300">
               {group.label}
@@ -405,7 +437,9 @@ export default function Sidebar({ role }: { role: Role }) {
                 )}
               </div>
               <footer className="flex items-center justify-between border-t border-stone-100 bg-stone-50/80 px-4 py-2.5 text-[11px] text-stone-500">
-                <span>Navega más rápido por Transporte Tesla</span>
+                <span>
+                  Navega más rápido por {config?.nombreComercial ?? "Transporte Tesla"}
+                </span>
                 <span className="flex items-center gap-1">
                   <Command size={12} /> Ctrl / ⌘ K para abrir
                 </span>

@@ -25,6 +25,7 @@ import type * as clientes from "../clientes.js";
 import type * as clientes_ventas from "../clientes_ventas.js";
 import type * as combos_pago from "../combos_pago.js";
 import type * as comprobantes_prov from "../comprobantes_prov.js";
+import type * as configuracion from "../configuracion.js";
 import type * as contratos from "../contratos.js";
 import type * as contratos_choferes from "../contratos_choferes.js";
 import type * as contratos_servicios from "../contratos_servicios.js";
@@ -82,6 +83,7 @@ declare const fullApi: ApiFromModules<{
   clientes_ventas: typeof clientes_ventas;
   combos_pago: typeof combos_pago;
   comprobantes_prov: typeof comprobantes_prov;
+  configuracion: typeof configuracion;
   contratos: typeof contratos;
   contratos_choferes: typeof contratos_choferes;
   contratos_servicios: typeof contratos_servicios;

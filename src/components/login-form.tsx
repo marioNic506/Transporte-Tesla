@@ -54,6 +54,7 @@ export default function LoginForm({
   const [busy, setBusy] = useState(false);
   const [rejectingSession, setRejectingSession] = useState(false);
   const user = useQuery(api.authz.currentUser, isAuthenticated ? {} : "skip");
+  const branding = useQuery(api.configuracion.obtenerMarcaPublica, {});
   const setupStatus = useQuery(
     api.authz.adminSetupStatus,
     adminOnly ? {} : "skip",
@@ -265,9 +266,9 @@ export default function LoginForm({
     <main className="flex min-h-screen items-center justify-center bg-[#faf9f7] px-4 py-10">
       <section className="w-full max-w-md rounded-2xl border border-stone-200 border-t-4 border-t-[#c62828] bg-white p-7 shadow-lg">
         <p className="text-sm font-bold tracking-widest text-[#c62828]">
-          {adminOnly
-            ? "ACCESO ADMINISTRATIVO · TESLA POTOSÍ"
-            : "TRANSPORTE TESLA · POTOSÍ"}
+          {adminOnly ? "ACCESO ADMINISTRATIVO · " : ""}
+          {branding?.nombreComercial ?? "Transporte Tesla"} ·{" "}
+          {branding?.ciudadBase ?? "Potosí"}
         </p>
         <h1 className="mt-5 text-2xl font-bold text-stone-900">
           {flow === "signIn"

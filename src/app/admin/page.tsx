@@ -1,4 +1,8 @@
+"use client";
+
 import Link from "next/link";
+import { useQuery } from "convex/react";
+import { api } from "@convex/_generated/api";
 import {
   Bus,
   ClipboardList,
@@ -63,6 +67,20 @@ const groups = [
 ];
 
 export default function AdminPage() {
+  const config = useQuery(api.configuracion.obtener, {});
+  const visibleGroups = config?.ocultarTallerYCompras
+    ? groups
+        .filter((group) => group.title !== "Compras e inventario")
+        .map((group) =>
+          group.title === "Flota y personal"
+            ? {
+                ...group,
+                links: group.links.filter((link) => link.href !== "/mantenimientos"),
+              }
+            : group,
+        )
+    : groups;
+
   return (
     <div className="mx-auto max-w-7xl space-y-8">
       <header className="rounded-2xl border border-stone-200 border-t-4 border-t-[#c62828] bg-white p-6 shadow-sm">
@@ -77,7 +95,7 @@ export default function AdminPage() {
         </p>
       </header>
 
-      {groups.map((group) => (
+      {visibleGroups.map((group) => (
         <section key={group.title}>
           <h2 className="mb-3 text-lg font-semibold text-stone-900">{group.title}</h2>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">

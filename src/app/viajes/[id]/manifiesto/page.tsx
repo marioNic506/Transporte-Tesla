@@ -12,6 +12,7 @@ export default function ManifiestoViajePage() {
   const manifiesto = useQuery(api.viajes.manifiesto, {
     id: id as Id<"viajes">,
   });
+  const config = useQuery(api.configuracion.obtener, {});
 
   if (!manifiesto) {
     return (
@@ -55,7 +56,8 @@ export default function ManifiestoViajePage() {
         <article className="rounded-xl border border-stone-200 bg-white p-6 shadow-sm md:p-10 print:max-w-none print:rounded-none print:border-0 print:p-0 print:shadow-none">
           <header className="border-b-2 border-stone-900 pb-5">
             <p className="text-sm font-bold uppercase tracking-[0.18em] text-red-700">
-              Transporte Tesla · Potosí · Bolivia
+              {config?.nombreComercial ?? "Transporte Tesla"} ·{" "}
+              {config?.ciudadBase ?? "Potosí"} · Bolivia
             </p>
             <h1 className="mt-2 text-2xl font-bold text-stone-950 md:text-3xl">
               Manifiesto de pasajeros
@@ -145,7 +147,7 @@ export default function ManifiestoViajePage() {
               Firma del conductor
             </div>
             <div className="border-t border-stone-700 pt-2">
-              Control de salida · Transporte Tesla
+              {config?.textoPie || `Control de salida · ${config?.nombreComercial ?? "Transporte Tesla"}`}
             </div>
           </footer>
         </article>

@@ -17,10 +17,10 @@ import {
 import { api } from "@convex/_generated/api";
 import { jsPDF } from "jspdf";
 
-function formatCurrency(value: number) {
+function formatCurrency(value: number, currency = "BOB") {
   return value.toLocaleString("es-BO", {
     style: "currency",
-    currency: "BOB",
+    currency,
   });
 }
 
@@ -56,6 +56,7 @@ function purchaseStatus(estado: string) {
 export default function ClienteReservasPage() {
   const purchases = useQuery(api.portal_cliente.misCompras, {});
   const profile = useQuery(api.portal_cliente.miPerfil, {});
+  const config = useQuery(api.configuracion.obtener, {});
   type Purchase = NonNullable<typeof purchases>[number];
   type PurchaseItem = Purchase["items"][number];
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
@@ -83,9 +84,14 @@ export default function ClienteReservasPage() {
     pdf.setDrawColor(0, 0, 0);
     pdf.setFont("helvetica", "bold");
     pdf.setFontSize(15);
-    pdf.text("TRANSPORTE TESLA", margin, y);
+    pdf.text(config?.nombreComercial ?? "Transporte Tesla", margin, y);
     pdf.setFontSize(9);
-    pdf.text("POTOSI - BOLIVIA", pageWidth - margin, y, { align: "right" });
+    pdf.text(
+      `${config?.ciudadBase ?? "Potosí"} - BOLIVIA`,
+      pageWidth - margin,
+      y,
+      { align: "right" },
+    );
     y += 5;
     pdf.setLineWidth(0.7);
     pdf.line(margin, y, pageWidth - margin, y);
@@ -147,7 +153,7 @@ export default function ClienteReservasPage() {
     pdf.setFontSize(10);
     pdf.text("TOTAL DE ESTE PASAJE", margin + 3, y + 10.5);
     pdf.setFontSize(12);
-    pdf.text(formatCurrency(item.precioUnitario), pageWidth - margin - 3, y + 10.5, {
+    pdf.text(formatCurrency(item.precioUnitario, config?.moneda ?? "BOB"), pageWidth - margin - 3, y + 10.5, {
       align: "right",
     });
     y += 25;
@@ -158,7 +164,8 @@ export default function ClienteReservasPage() {
     pdf.setFont("helvetica", "normal");
     pdf.setFontSize(8);
     pdf.text(
-      "Comprobante interno de pasaje. No es factura fiscal ni comprobante bancario.",
+      config?.textoPie ||
+        "Comprobante interno de pasaje. No es factura fiscal ni comprobante bancario.",
       margin,
       y,
     );
@@ -175,7 +182,10 @@ export default function ClienteReservasPage() {
   }
 
   function previewSeatReceipt(purchase: Purchase, item: PurchaseItem) {
-    const fileName = `Tesla-${purchase.numero}-asiento-${item.asiento ?? "pasaje"}.pdf`;
+    const company = (config?.nombreComercial ?? "Transporte Tesla")
+      .replace(/[^\w-]+/g, "_")
+      .replace(/^_+|_+$/g, "");
+    const fileName = `${company}-${purchase.numero}-asiento-${item.asiento ?? "pasaje"}.pdf`;
     const url = URL.createObjectURL(
       createSeatReceiptPdf(purchase, item).output("blob"),
     );
@@ -213,7 +223,8 @@ export default function ClienteReservasPage() {
               </span>
               <div>
                 <p className="text-xs font-semibold uppercase tracking-[0.18em] text-red-100">
-                  Mi cuenta Tesla Potosí
+                  Mi cuenta {config?.nombreComercial ?? "Transporte Tesla"} ·{" "}
+                  {config?.ciudadBase ?? "Potosí"}
                 </p>
                 <h1 className="mt-1 text-2xl font-bold sm:text-3xl">
                   Mis reservas y recibos

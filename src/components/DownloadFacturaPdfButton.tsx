@@ -2,6 +2,8 @@
 "use client";
 
 import { useState } from "react";
+import { useQuery } from "convex/react";
+import { api } from "@convex/_generated/api";
 import type { Doc } from "../../convex/_generated/dataModel";
 
 type PagoFactura = {
@@ -25,6 +27,7 @@ type Props = {
 
 export function DownloadFacturaPdfButton({ factura }: Props) {
   const [downloading, setDownloading] = useState(false);
+  const config = useQuery(api.configuracion.obtener, {});
 
   const money = (n: number) =>
     new Intl.NumberFormat("es-BO", {
@@ -63,7 +66,11 @@ export function DownloadFacturaPdfButton({ factura }: Props) {
       y += 22;
       doc.setFontSize(12);
       doc.setFont("helvetica", "normal");
-      doc.text("Transporte Tesla · Potosí", marginX, y);
+      doc.text(
+        `${config?.nombreComercial ?? "Transporte Tesla"} · ${config?.ciudadBase ?? "Potosí"}`,
+        marginX,
+        y,
+      );
       doc.text(`Fecha de emisión: ${fDate(factura?.fechaEmision)}`, 400, y);
 
       y += 16;
@@ -76,6 +83,12 @@ export function DownloadFacturaPdfButton({ factura }: Props) {
 
       y += 16;
       doc.text(`Vencimiento: ${fDate(factura?.fechaVencimiento)}`, marginX, y);
+      if (config?.textoPie) {
+        y += 14;
+        doc.setFontSize(9);
+        doc.text(config.textoPie, marginX, y, { maxWidth: 500 });
+        y += 8;
+      }
 
       // Bloque totales
       autoTable(doc, {

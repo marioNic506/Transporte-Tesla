@@ -47,6 +47,19 @@ export default defineSchema({
     revokedAt: v.optional(v.number()),
   }).index("by_code_hash", ["codeHash"]),
 
+  configuracion_empresa: defineTable({
+    nombreComercial: v.optional(v.string()),
+    logoStorageId: v.optional(v.id("_storage")),
+    colorMarca: v.optional(v.string()),
+    whatsapp: v.optional(v.string()),
+    direccion: v.optional(v.string()),
+    moneda: v.optional(v.string()),
+    textoPie: v.optional(v.string()),
+    politicaCancelacion: v.optional(v.string()),
+    ciudadBase: v.optional(v.string()),
+    ocultarTallerYCompras: v.optional(v.boolean()),
+  }),
+
   // ======= MAESTRAS =======
   categorias: defineTable({
     nombre: v.string(),

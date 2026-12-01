@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { useConvexAuth, useQuery } from "convex/react";
+import Image from "next/image";
 import { api } from "@convex/_generated/api";
 import { Menu, X } from "lucide-react";
 import Sidebar from "./sidebar";
@@ -51,6 +52,10 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const { isLoading, isAuthenticated } = useConvexAuth();
   const user = useQuery(api.authz.currentUser, isAuthenticated ? {} : "skip");
+  const config = useQuery(
+    api.configuracion.obtener,
+    isAuthenticated ? {} : "skip",
+  );
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   useEffect(() => {
@@ -103,7 +108,10 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
       )}
       <div className="flex min-h-screen flex-col bg-[#faf9f7]">
         <header className="sticky top-0 z-30 flex items-center justify-between border-b border-white/70 bg-white/85 px-6 py-4 shadow-sm backdrop-blur-xl print:hidden">
-          <div className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-[#c62828] via-red-500 to-amber-400" />
+          <div
+            className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r via-red-500 to-amber-400"
+            style={{ backgroundImage: `linear-gradient(to right, ${config?.colorMarca ?? "#c62828"}, #ef4444, #fbbf24)` }}
+          />
           <div className="flex items-center gap-3">
             <button
               type="button"
@@ -114,9 +122,25 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
             >
               {mobileMenuOpen ? <X size={20} /> : <Menu size={20} />}
             </button>
+            {config?.logoUrl && (
+              <Image
+                src={config.logoUrl}
+                alt=""
+                width={36}
+                height={36}
+                unoptimized
+                className="h-9 w-9 rounded object-contain"
+              />
+            )}
             <div>
               <h1 className="text-lg font-bold tracking-wide text-[#292524]">
-                TESLA <span className="font-medium text-[#c62828]">POTOSÍ</span>
+                {config?.nombreComercial ?? "Transporte Tesla"}{" "}
+                <span
+                  className="font-medium"
+                  style={{ color: config?.colorMarca ?? "#c62828" }}
+                >
+                  {config?.ciudadBase ?? "Potosí"}
+                </span>
               </h1>
               <p className="text-xs text-stone-500">Transporte terrestre · Bolivia</p>
             </div>
