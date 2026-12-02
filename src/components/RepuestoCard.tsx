@@ -6,6 +6,7 @@ export default function RepuestoCard({
   onUpdate,
   onDelete,
 }: {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   repuesto: any;
   onUpdate: () => void;
   onDelete: () => void;
