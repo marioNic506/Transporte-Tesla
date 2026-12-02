@@ -7,14 +7,90 @@ root = Path(__file__).resolve().parent.parent
 convex = root / "convex"
 output = root / "docs" / "CONTRATO-API.md"
 
+
+def extract_args_object(source, start):
+    next_export = re.search(r"\nexport const ", source[start + 1 :])
+    end = start + 1 + next_export.start() if next_export else len(source)
+    declaration = source[start:end]
+    match = re.search(r"\bargs\s*:\s*\{", declaration)
+    if not match:
+        return "(ver implementacion)"
+
+    opening = match.end() - 1
+    depth = 0
+    quote = None
+    escaped = False
+    line_comment = False
+    block_comment = False
+    index = opening
+    while index < len(declaration):
+        character = declaration[index]
+        following = declaration[index + 1] if index + 1 < len(declaration) else ""
+
+        if line_comment:
+            if character == "\n":
+                line_comment = False
+        elif block_comment:
+            if character == "*" and following == "/":
+                block_comment = False
+                index += 1
+        elif quote:
+            if escaped:
+                escaped = False
+            elif character == "\\":
+                escaped = True
+            elif character == quote:
+                quote = None
+        elif character in ("'", '"', "`"):
+            quote = character
+        elif character == "/" and following == "/":
+            line_comment = True
+            index += 1
+        elif character == "/" and following == "*":
+            block_comment = True
+            index += 1
+        elif character == "{":
+            depth += 1
+        elif character == "}":
+            depth -= 1
+            if depth == 0:
+                return re.sub(r"\s+", " ", declaration[opening + 1 : index]).strip()[:500]
+        index += 1
+
+    return "(ver implementacion)"
+
+
 rows = []
-for file in sorted(convex.glob("*.ts")):
+registered_wrappers = {
+    "query",
+    "mutation",
+    "action",
+    "internalQuery",
+    "internalMutation",
+    "internalAction",
+    "adminQuery",
+    "adminMutation",
+    "adminAction",
+    "staffQuery",
+    "staffMutation",
+    "sellerMutation",
+    "fleetCatalogQuery",
+    "customerQuery",
+    "customerMutation",
+    "sellerOrCustomerQuery",
+    "sellerOrCustomerMutation",
+}
+for file in sorted(convex.rglob("*.ts")):
+    if "_generated" in file.parts:
+        continue
     text = file.read_text(encoding="utf-8")
     for match in re.finditer(
         r"export const ([A-Za-z0-9_]+)\s*=\s*([A-Za-z0-9_]+)\(", text
     ):
         name = match.group(1)
         wrapper = match.group(2)
+        if wrapper not in registered_wrappers:
+            continue
         kind = (
             wrapper
             if wrapper in (
@@ -27,13 +103,7 @@ for file in sorted(convex.glob("*.ts")):
             )
             else wrapper
         )
-        block = text[match.start() : match.start() + 1800]
-        args_match = re.search(r"args:\s*\{(.*?)\n\s*\}", block, re.S)
-        args = (
-            "(ver implementacion)"
-            if not args_match
-            else re.sub(r"\s+", " ", args_match.group(1)).strip()[:500]
-        )
+        args = extract_args_object(text, match.start())
         rows.append((file.name, name, kind, wrapper, args))
 
 lines = [
