@@ -18,6 +18,7 @@ import type { Id } from "../../../convex/_generated/dataModel";
 import type { LucideIcon } from "lucide-react";
 import { confirmDialog } from "@/components/ui/confirm-dialog";
 import { Skeleton } from "@/components/ui/skeleton";
+import { ExportCsvButton } from "@/components/ExportCsvButton";
 
 export default function VehiculosPage() {
   const [busqueda, setBusqueda] = useState("");
@@ -138,6 +139,19 @@ export default function VehiculosPage() {
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-xl font-bold text-[#292524]">Listado de Vehículos</h2>
           <div className="flex flex-wrap items-center gap-4">
+            <ExportCsvButton
+              filename={`vehiculos-${new Date().toISOString().slice(0, 10)}.csv`}
+              headers={["Unidad", "Marca", "Placa", "Tipo", "Asientos", "Estado", "Archivado"]}
+              rows={data.map((vehiculo) => [
+                vehiculo.nombre,
+                vehiculo.marcaNombre,
+                vehiculo.patente,
+                vehiculo.tipoVehiculoNombre,
+                vehiculo.capacidad,
+                vehiculo.estado,
+                vehiculo.archivadoEn ? "Sí" : "No",
+              ])}
+            />
             <label className="inline-flex items-center gap-2 text-sm text-stone-600">
               <input
                 type="checkbox"

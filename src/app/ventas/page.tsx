@@ -10,6 +10,7 @@ import {
   ArrowUpRight,
   ArrowDownRight,
 } from "lucide-react";
+import { ExportCsvButton } from "@/components/ExportCsvButton";
 
 export default function VentasPage() {
   const {
@@ -38,16 +39,29 @@ export default function VentasPage() {
         <h1 className="text-2xl font-bold text-[#1a3b47] dark:text-[#292524]">
           Pasajes vendidos
         </h1>
-        <div className="relative">
-          <input
-            type="text"
-            placeholder="Buscar comprobantes..."
-            className="pl-10 pr-4 py-2 border border-[#d2e6e9] dark:border-[#d6d3d1] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#c62828] bg-white dark:bg-[#ffffff] text-gray-700 dark:text-stone-800 w-64 shadow-sm"
+        <div className="flex items-center gap-3">
+          <ExportCsvButton
+            filename={`ventas-${new Date().toISOString().slice(0, 10)}.csv`}
+            headers={["Comprobante", "Pasajero", "Fecha", "Total", "Estado"]}
+            rows={facturas.map((factura) => [
+              factura.numero,
+              factura.clienteRazonSocial || factura.clienteAlias,
+              factura.fecha,
+              factura.total,
+              factura.estado,
+            ])}
           />
-          <Search
-            className="absolute left-3 top-2.5 text-[#78716c] dark:text-[#5ba7a1]"
-            size={20}
-          />
+          <div className="relative">
+            <input
+              type="text"
+              placeholder="Buscar comprobantes..."
+              className="pl-10 pr-4 py-2 border border-[#d2e6e9] dark:border-[#d6d3d1] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#c62828] bg-white dark:bg-[#ffffff] text-gray-700 dark:text-stone-800 w-64 shadow-sm"
+            />
+            <Search
+              className="absolute left-3 top-2.5 text-[#78716c] dark:text-[#5ba7a1]"
+              size={20}
+            />
+          </div>
         </div>
       </div>
 

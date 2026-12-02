@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { confirmDialog } from "@/components/ui/confirm-dialog";
 import { Skeleton } from "@/components/ui/skeleton";
+import { ExportCsvButton } from "@/components/ExportCsvButton";
 
 export default function ChoferesPage() {
   const dataQuery = useQuery(api.choferes.listar);
@@ -50,7 +51,19 @@ export default function ChoferesPage() {
           Choferes
         </h1>
 
-        <div className="flex items-center gap-4">
+        <div className="flex flex-wrap items-center gap-4">
+          <ExportCsvButton
+            filename={`choferes-${new Date().toISOString().slice(0, 10)}.csv`}
+            headers={["Nombre", "Apellido", "CI", "Licencia", "Teléfono", "Estado"]}
+            rows={filtrados.map((chofer) => [
+              chofer.nombre,
+              chofer.apellido,
+              chofer.dni,
+              chofer.licencia,
+              chofer.telefono,
+              chofer.estado,
+            ])}
+          />
           <Link
             href="/contratos-choferes"
             className="inline-flex items-center gap-2 rounded-lg border border-stone-300 bg-white px-4 py-2 font-medium text-stone-800 hover:bg-stone-50"

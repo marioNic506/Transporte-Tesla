@@ -20,6 +20,7 @@ import type { LucideIcon } from "lucide-react";
 import type { Id } from "@convex/_generated/dataModel";
 import { confirmDialog } from "@/components/ui/confirm-dialog";
 import { Skeleton } from "@/components/ui/skeleton";
+import { ExportCsvButton } from "@/components/ExportCsvButton";
 
 type ViajeLista = {
   _id: Id<"viajes">;
@@ -154,6 +155,20 @@ export default function ViajesPage() {
         </div>
 
         <div className="flex items-center gap-3">
+          <ExportCsvButton
+            filename={`viajes-${new Date().toISOString().slice(0, 10)}.csv`}
+            headers={["Pasajero / asignación", "Chofer", "Vehículo", "Origen", "Destino", "Fecha", "Hora de salida", "Estado"]}
+            rows={viajesVisibles.map((viaje) => [
+              viaje.clienteNombre,
+              viaje.choferNombre,
+              viaje.vehiculoNombre,
+              viaje.origen,
+              viaje.destino,
+              viaje.fecha,
+              viaje.horaSalida,
+              viaje.estado,
+            ])}
+          />
           <div className="relative">
             <Search className="absolute left-3 top-2.5 text-stone-400" size={20} />
             <input

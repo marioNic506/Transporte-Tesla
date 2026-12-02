@@ -47,6 +47,18 @@ export default defineSchema({
     revokedAt: v.optional(v.number()),
   }).index("by_code_hash", ["codeHash"]),
 
+  auditoria: defineTable({
+    usuarioId: v.optional(v.id("users")),
+    accion: v.string(),
+    entidad: v.string(),
+    entidadId: v.optional(v.string()),
+    detalles: v.optional(v.string()),
+    creadoEn: v.number(),
+  })
+    .index("by_usuario", ["usuarioId"])
+    .index("by_entidad", ["entidad", "entidadId"])
+    .index("by_creadoEn", ["creadoEn"]),
+
   configuracion_empresa: defineTable({
     nombreComercial: v.optional(v.string()),
     logoStorageId: v.optional(v.id("_storage")),
