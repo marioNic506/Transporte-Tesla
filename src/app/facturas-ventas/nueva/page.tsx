@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { usePaginatedQuery, useQuery, useMutation } from "convex/react";
 import { api } from "@convex/_generated/api";
 import { useState, useEffect, type FormEvent } from "react";
-import { ArrowLeft, Save, Loader2, UserPlus } from "lucide-react";
+import { ArrowLeft, BusFront, Save, Loader2, UserPlus } from "lucide-react";
 import Link from "next/link";
 import type { Id } from "@convex/_generated/dataModel";
 import { calcularTotalesPasajes } from "@convex/lib/ticketTotals";
@@ -67,6 +67,7 @@ export default function NuevaFacturaVentaPage() {
   });
   const [viajeSeleccionadoId, setViajeSeleccionadoId] =
     useState<Id<"viajes"> | null>(null);
+  const [selectedFloor, setSelectedFloor] = useState(1);
   const asientosViaje = useQuery(
     api.viajes.asientosDelViaje,
     viajeSeleccionadoId ? { viajeId: viajeSeleccionadoId } : "skip"
@@ -132,6 +133,42 @@ export default function NuevaFacturaVentaPage() {
   const viajeSeleccionado = viajesCliente.find(
     (viaje) => viaje._id === viajeSeleccionadoId
   );
+  const lowerFloorSeats =
+    asientosViaje?.asientosPiso1 ??
+    Math.ceil((asientosViaje?.capacidad ?? 0) / 2);
+  const floorMaps = asientosViaje
+    ? asientosViaje.pisos === 2
+      ? [
+          {
+            floor: 1,
+            label: "Piso inferior",
+            seats: Array.from({ length: lowerFloorSeats }, (_, index) => index + 1),
+          },
+          {
+            floor: 2,
+            label: "Piso superior",
+            seats: Array.from(
+              {
+                length: asientosViaje.capacidad - lowerFloorSeats,
+              },
+              (_, index) => lowerFloorSeats + index + 1,
+            ),
+          },
+        ]
+      : [
+          {
+            floor: 1,
+            label: "Piso único",
+            seats: Array.from(
+              { length: asientosViaje.capacidad },
+              (_, index) => index + 1,
+            ),
+          },
+        ]
+    : [];
+  const activeFloorMap =
+    floorMaps.find((floorMap) => floorMap.floor === selectedFloor) ??
+    floorMaps[0];
 
   async function handleRegistrarPasajeroRapido(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -613,7 +650,7 @@ export default function NuevaFacturaVentaPage() {
                       </td>
                       <td className="p-3 text-center">
                         {viaje.capacidad > 0
-                          ? `${viaje.capacidad} asientos`
+                          ? `${viaje.capacidad} asientos · ${viaje.pisos === 2 ? "2 pisos" : "1 piso"}`
                           : "Sin capacidad"}
                       </td>
                       <td className="p-3 text-right">
@@ -653,13 +690,14 @@ export default function NuevaFacturaVentaPage() {
                             viaje.vehiculoEstado !== "OPERATIVO" ||
                             viaje.precioPasaje <= 0
                           }
-                          onClick={() =>
+                          onClick={() => {
+                            setSelectedFloor(1);
                             setViajeSeleccionadoId(
                               viajeSeleccionadoId === viaje._id
                                 ? null
-                                : viaje._id
-                            )
-                          }
+                                : viaje._id,
+                            );
+                          }}
                           className="rounded-lg bg-red-700 px-3 py-2 text-xs font-semibold text-white transition hover:bg-red-800 disabled:cursor-not-allowed disabled:bg-stone-300 disabled:text-stone-600"
                         >
                           {viajeSeleccionadoId === viaje._id
@@ -700,7 +738,7 @@ export default function NuevaFacturaVentaPage() {
                 <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
                   <div>
                     <h4 className="font-semibold text-stone-900">
-                      Selecciona tu asiento
+                        Selecciona piso y asiento
                     </h4>
                     <p className="text-sm text-stone-600">
                       {viajeSeleccionado.origen} → {viajeSeleccionado.destino}
@@ -752,69 +790,135 @@ export default function NuevaFacturaVentaPage() {
                     Este bus no tiene una capacidad válida. Actualiza el número de asientos en la ficha del bus.
                   </p>
                 ) : (
-                  <div className="w-full overflow-x-auto pb-2">
-                    <div className="flex min-w-max items-center gap-3 rounded-[2rem] border-2 border-stone-300 bg-gradient-to-r from-stone-100 to-white p-4 shadow-inner">
-                      <div className="flex w-20 shrink-0 flex-col items-center justify-center gap-2 rounded-xl border border-red-200 bg-red-50 px-2 py-4 text-center text-xs font-semibold text-stone-700">
-                        <span className="uppercase tracking-wide text-red-800">
-                          Frente
-                        </span>
-                        <span
-                          aria-hidden="true"
-                          className="h-6 w-6 rounded-full border-2 border-stone-400"
-                        />
-                        <span>Conductor</span>
-                      </div>
-                      <div
-                        className="grid gap-x-2 gap-y-1"
-                        style={{
-                          gridTemplateColumns: `repeat(${Math.ceil(asientosViaje.capacidad / 4)}, minmax(2.75rem, 2.75rem))`,
-                          gridTemplateRows: "repeat(2, 2.75rem) 1rem repeat(2, 2.75rem)",
-                        }}
-                      >
-                        {Array.from(
-                          { length: asientosViaje.capacidad },
-                          (_, index) => index + 1
-                        ).map((asiento) => {
-                          const vendido = asientosViaje.asientosVendidos.includes(asiento);
-                          const tarifa = tarifaParaAsiento(
-                            asiento,
-                            viajeSeleccionado.tarifasServicio,
-                            viajeSeleccionado.precioPasaje,
-                          );
-                          const enVenta = items.some(
-                            (item) =>
-                              item.viajeId === viajeSeleccionado._id &&
-                              item.asiento === asiento
-                          );
-                          const pasajeroEnViaje = items.some(
-                            (item) => item.viajeId === viajeSeleccionado._id
-                          );
-                          return (
-                            <button
-                              key={asiento}
-                              type="button"
-                              disabled={vendido || enVenta || pasajeroEnViaje}
-                              onClick={() => addSeat(viajeSeleccionado, asiento)}
-                              style={{
-                                gridColumn: Math.floor((asiento - 1) / 4) + 1,
-                                gridRow: [1, 2, 4, 5][(asiento - 1) % 4],
-                              }}
-                              className={`flex h-11 w-11 items-center justify-center rounded-xl border text-sm font-bold shadow-sm transition ${
-                                vendido
-                                  ? "cursor-not-allowed border-stone-300 bg-stone-200 text-stone-500"
-                                  : enVenta || pasajeroEnViaje
-                                    ? "cursor-not-allowed border-amber-400 bg-amber-100 text-amber-900"
-                                    : "border-stone-300 bg-white text-stone-800 hover:border-red-600 hover:bg-red-50"
-                              }`}
-                              aria-label={`Asiento ${asiento}${tarifa ? `, servicio ${tarifa.nombre}, ${tarifa.precio.toLocaleString("es-BO", { style: "currency", currency: "BOB" })}` : ""}${vendido ? " vendido" : enVenta ? " seleccionado" : pasajeroEnViaje ? " no disponible, el pasajero ya tiene un asiento en esta salida" : " disponible"}`}
-                              title={tarifa ? `${tarifa.nombre} · ${tarifa.precio.toLocaleString("es-BO", { style: "currency", currency: "BOB" })}` : `Asiento ${asiento}`}
-                            >
-                              {asiento}
-                            </button>
-                          );
-                        })}
-                      </div>
+                  <div className="pb-2">
+                    <div
+                      className="mb-4 flex flex-wrap gap-2"
+                      role="tablist"
+                      aria-label="Piso del bus"
+                    >
+                      {floorMaps.map((floorMap) => {
+                        const active = selectedFloor === floorMap.floor;
+                        const availableSeats = floorMap.seats.filter(
+                          (seat) =>
+                            !asientosViaje.asientosVendidos.includes(seat) &&
+                            !items.some(
+                              (item) => item.viajeId === viajeSeleccionado._id,
+                            ),
+                        ).length;
+                        return (
+                          <button
+                            key={floorMap.floor}
+                            id={`seller-seat-floor-tab-${floorMap.floor}`}
+                            type="button"
+                            role="tab"
+                            aria-selected={active}
+                            aria-controls={`seller-seat-floor-panel-${floorMap.floor}`}
+                            onClick={() => setSelectedFloor(floorMap.floor)}
+                            className={`min-w-40 rounded-xl border px-4 py-3 text-left transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-700 ${
+                              active
+                                ? "border-red-700 bg-red-50 text-red-900 shadow-sm"
+                                : "border-stone-300 bg-white text-stone-700 hover:bg-stone-50"
+                            }`}
+                          >
+                            <span className="block font-semibold">{floorMap.label}</span>
+                            <span className="mt-0.5 block text-xs">
+                              {availableSeats} libres · {floorMap.seats.length} asientos
+                            </span>
+                          </button>
+                        );
+                      })}
                     </div>
+                    {activeFloorMap && (
+                      <section
+                        id={`seller-seat-floor-panel-${activeFloorMap.floor}`}
+                        role="tabpanel"
+                        aria-labelledby={`seller-seat-floor-tab-${activeFloorMap.floor}`}
+                        className="mx-auto max-w-full rounded-2xl border border-slate-300 bg-slate-50 p-3 shadow-sm sm:p-5"
+                      >
+                        <div className="mb-3 flex items-center justify-between gap-3">
+                          <div>
+                            <h5 className="font-bold text-slate-900">
+                              {activeFloorMap.label}
+                            </h5>
+                            <p className="text-sm text-slate-600">
+                              Asientos {activeFloorMap.seats[0]}–
+                              {activeFloorMap.seats[activeFloorMap.seats.length - 1]}
+                            </p>
+                          </div>
+                          <BusFront
+                            size={25}
+                            aria-hidden="true"
+                            className="text-red-700"
+                          />
+                        </div>
+                        <div className="overflow-x-auto rounded-2xl border-2 border-slate-300 bg-white p-3 sm:p-4">
+                          <div className="min-w-max">
+                            <div className="mb-3 flex items-center justify-between rounded-lg bg-red-50 px-3 py-2 text-xs font-bold uppercase tracking-wider text-red-800">
+                              <span className="flex items-center gap-2">
+                                <BusFront size={17} aria-hidden="true" />
+                                Frente del bus
+                              </span>
+                              <span className="text-slate-600">Parte trasera</span>
+                            </div>
+                            <div
+                              className="grid gap-x-2 gap-y-1"
+                              style={{
+                                gridTemplateColumns: `repeat(${Math.ceil(activeFloorMap.seats.length / 4)}, minmax(2.75rem, 2.75rem))`,
+                                gridTemplateRows:
+                                  "repeat(2, 2.75rem) 1rem repeat(2, 2.75rem)",
+                              }}
+                            >
+                              {activeFloorMap.seats.map((asiento, index) => {
+                                const vendido =
+                                  asientosViaje.asientosVendidos.includes(asiento);
+                                const tarifa = tarifaParaAsiento(
+                                  asiento,
+                                  viajeSeleccionado.tarifasServicio,
+                                  viajeSeleccionado.precioPasaje,
+                                );
+                                const enVenta = items.some(
+                                  (item) =>
+                                    item.viajeId === viajeSeleccionado._id &&
+                                    item.asiento === asiento,
+                                );
+                                const pasajeroEnViaje = items.some(
+                                  (item) => item.viajeId === viajeSeleccionado._id,
+                                );
+                                return (
+                                  <button
+                                    key={asiento}
+                                    type="button"
+                                    disabled={vendido || enVenta || pasajeroEnViaje}
+                                    onClick={() =>
+                                      addSeat(viajeSeleccionado, asiento)
+                                    }
+                                    style={{
+                                      gridColumn: Math.floor(index / 4) + 1,
+                                      gridRow: [1, 2, 4, 5][index % 4],
+                                    }}
+                                    className={`flex h-11 w-11 items-center justify-center rounded-xl border text-sm font-bold shadow-sm transition ${
+                                      vendido
+                                        ? "cursor-not-allowed border-stone-300 bg-stone-200 text-stone-500"
+                                        : enVenta || pasajeroEnViaje
+                                          ? "cursor-not-allowed border-amber-400 bg-amber-100 text-amber-900"
+                                          : "border-stone-300 bg-white text-stone-800 hover:border-red-600 hover:bg-red-50"
+                                    }`}
+                                    aria-label={`Piso ${activeFloorMap.floor}, asiento ${asiento}${tarifa ? `, servicio ${tarifa.nombre}, ${tarifa.precio.toLocaleString("es-BO", { style: "currency", currency: "BOB" })}` : ""}${vendido ? " vendido" : enVenta ? " seleccionado" : pasajeroEnViaje ? " no disponible, el pasajero ya tiene un asiento en esta salida" : " disponible"}`}
+                                    title={
+                                      tarifa
+                                        ? `${tarifa.nombre} · ${tarifa.precio.toLocaleString("es-BO", { style: "currency", currency: "BOB" })}`
+                                        : `Asiento ${asiento}`
+                                    }
+                                  >
+                                    {asiento}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        </div>
+                      </section>
+                    )}
                     <div className="mt-4 flex flex-wrap gap-4 text-xs text-stone-600">
                       <span className="flex items-center gap-2">
                         <i className="h-3 w-3 rounded border border-stone-300 bg-white" />

@@ -13,6 +13,7 @@ import {
   sugerirClasesServicio,
   validarTarifasServicio,
 } from "./lib/serviceFares";
+import { resolveVehicleSeatLayout } from "./lib/vehicleSeatLayout";
 
 type EstadoTerminal = "FINALIZADO" | "CANCELADO";
 const tarifaServicioValidator = v.object({
@@ -702,6 +703,8 @@ export const listarConVehiculoYPrecioPaginado = query({
             ...viaje,
             vehiculoNombre: "Sin vehículo",
             capacidad: 0,
+            pisos: 1,
+            asientosPiso1: undefined,
             vehiculoEstado: null,
             tipoVehiculoNombre: "Sin tipo",
             tipoVehiculoId: null,
@@ -722,11 +725,18 @@ export const listarConVehiculoYPrecioPaginado = query({
             ...clase,
             precio: viaje.precioPasaje ?? 0,
           }));
+        const seatLayout = resolveVehicleSeatLayout(
+          vehiculo.capacidad,
+          vehiculo.asientosPiso1,
+          tipoVehiculo?.nombre ?? "Bus",
+        );
 
         return {
           ...viaje,
           vehiculoNombre: vehiculo.nombre ?? "—",
           capacidad: vehiculo.capacidad ?? 0,
+          pisos: seatLayout.floors,
+          asientosPiso1: seatLayout.lowerFloorSeats,
           vehiculoEstado: vehiculo.estado,
           tipoVehiculoNombre: tipoVehiculo?.nombre ?? "Sin tipo",
           tipoVehiculoId: tipoVehiculo?._id ?? null,
@@ -759,6 +769,13 @@ export const asientosDelViaje = query({
       .collect(),
       vehiculo ? ctx.db.get(vehiculo.tipoVehiculoId) : null,
     ]);
+    const seatLayout = vehiculo
+      ? resolveVehicleSeatLayout(
+          vehiculo.capacidad,
+          vehiculo.asientosPiso1,
+          tipoVehiculo?.nombre ?? "Bus",
+        )
+      : { floors: 1, lowerFloorSeats: undefined };
     const ventasAnteriores = viaje.clienteId
       ? await ctx.db
           .query("facturas_ventas")
@@ -775,6 +792,8 @@ export const asientosDelViaje = query({
 
     return {
       capacidad: vehiculo?.capacidad ?? 0,
+      pisos: seatLayout.floors,
+      asientosPiso1: seatLayout.lowerFloorSeats,
       asientosVendidos: pasajes.map((pasaje) => pasaje.asiento),
       ventaSinAsiento,
       tarifasServicio:
