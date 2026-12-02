@@ -2,8 +2,9 @@
 
 import { useState, useMemo } from "react";
 import Link from "next/link";
-import { useQuery } from "convex/react";
+import { usePaginatedQuery, useQuery } from "convex/react";
 import { api } from "../../../convex/_generated/api";
+import type { LucideIcon } from "lucide-react";
 import {
   FileText,
   Plus,
@@ -11,17 +12,26 @@ import {
   ArrowUpRight,
   ArrowDownRight,
 } from "lucide-react";
+import toast from "react-hot-toast";
 
 export default function FacturasVentasPage() {
-  const facturas = useQuery(api.facturas_ventas.listarConCliente) ?? [];
-  const stats = useQuery(api.facturas_ventas.estadisticas);
+  const {
+    results: facturas,
+    status: estadoFacturas,
+    loadMore,
+  } = usePaginatedQuery(
+    api.facturas_ventas.listarConClientePaginado,
+    {},
+    { initialNumItems: 50 },
+  );
+  const stats = useQuery(api.facturas_ventas.estadisticasResumen);
   const user = useQuery(api.authz.currentUser);
   const [busqueda, setBusqueda] = useState("");
   const [estado, setEstado] = useState("");
 
   // 🔹 Filtrar por búsqueda y estado
   const filtradas = useMemo(() => {
-    return facturas.filter((f: any) => {
+    return facturas.filter((f) => {
       const texto = `${f.numero} ${f.clienteRazonSocial} ${f.clienteAlias}`.toLowerCase();
       const matchBusqueda = texto.includes(busqueda.toLowerCase());
       const matchEstado = estado ? f.estado === estado : true;
@@ -65,7 +75,7 @@ export default function FacturasVentasPage() {
 
           {/* 🧾 Exportar PDF */}
           <button
-            onClick={() => alert("Funcionalidad de exportación PDF próximamente 🧾")}
+            onClick={() => toast("Funcionalidad de exportación PDF próximamente 🧾")}
             className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#ffffff] hover:bg-[#d6d3d1] text-[#292524] font-semibold border border-[#d6d3d1]"
           >
             <FileText size={18} /> Exportar PDF
@@ -87,39 +97,46 @@ export default function FacturasVentasPage() {
 
       {/* ---------- KPIs ---------- */}
       {stats && (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-6">
-          <KpiCard
-            icon={FileText}
-            color="#c62828"
-            label="Total Facturado"
-            value={stats.totalFormateado}
-            trend="up"
-          />
-          <KpiCard
-            color="#b91c1c"
-            label="Emitidas"
-            value={stats.emitidas}
-            trend="up"
-          />
-          <KpiCard
-            color="#e6b800"
-            label="Pendientes"
-            value={stats.pendientes}
-            trend="neutral"
-          />
-          <KpiCard
-            color="#c62828"
-            label="Vencidas"
-            value={stats.vencidas}
-            trend="down"
-          />
-          <KpiCard
-            color="#7c3aed"
-            label="Pagos simulados"
-            value={stats.pagosSimulados}
-            trend="neutral"
-          />
-        </div>
+        <>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-6">
+            <KpiCard
+              icon={FileText}
+              color="#c62828"
+              label="Total Facturado"
+              value={stats.totalFormateado}
+              trend="up"
+            />
+            <KpiCard
+              color="#b91c1c"
+              label="Emitidas"
+              value={stats.emitidas}
+              trend="up"
+            />
+            <KpiCard
+              color="#e6b800"
+              label="Pendientes"
+              value={stats.pendientes}
+              trend="neutral"
+            />
+            <KpiCard
+              color="#c62828"
+              label="Vencidas"
+              value={stats.vencidas}
+              trend="down"
+            />
+            <KpiCard
+              color="#7c3aed"
+              label="Pagos simulados"
+              value={stats.pagosSimulados}
+              trend="neutral"
+            />
+          </div>
+          {stats.truncado && (
+            <p className="text-xs text-stone-500">
+              Resumen de las 500 facturas más recientes.
+            </p>
+          )}
+        </>
       )}
 
       {/* ---------- FILTROS ---------- */}
@@ -155,7 +172,7 @@ export default function FacturasVentasPage() {
           </thead>
           <tbody>
             {filtradas.length > 0 ? (
-              filtradas.map((f: any) => (
+              filtradas.map((f) => (
                 <tr
                   key={f._id}
                   className="border-t border-[#e7e5e4] hover:bg-[#fef2f2] transition"
@@ -194,13 +211,34 @@ export default function FacturasVentasPage() {
           </tbody>
         </table>
       </div>
+      {estadoFacturas === "CanLoadMore" && (
+        <button
+          type="button"
+          onClick={() => loadMore(50)}
+          className="rounded-lg border border-stone-300 px-4 py-2 text-sm font-semibold text-stone-700 hover:bg-stone-50"
+        >
+          Cargar más facturas
+        </button>
+      )}
     </div>
   );
 }
 
 /* ---------- COMPONENTES AUXILIARES ---------- */
 
-function KpiCard({ icon: Icon, color, label, value, trend }: any) {
+function KpiCard({
+  icon: Icon,
+  color,
+  label,
+  value,
+  trend,
+}: {
+  icon?: LucideIcon;
+  color: string;
+  label: string;
+  value: number | string;
+  trend: "up" | "down" | "neutral";
+}) {
   const TrendIcon =
     trend === "up" ? (
       <ArrowUpRight className="text-emerald-400 animate-pulse" size={20} />

@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { useConvexAuth, useQuery } from "convex/react";
+import Image from "next/image";
 import { api } from "@convex/_generated/api";
 import { Menu, X } from "lucide-react";
 import Sidebar from "./sidebar";
@@ -51,6 +52,10 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const { isLoading, isAuthenticated } = useConvexAuth();
   const user = useQuery(api.authz.currentUser, isAuthenticated ? {} : "skip");
+  const config = useQuery(
+    api.configuracion.obtener,
+    isAuthenticated ? {} : "skip",
+  );
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   useEffect(() => {
@@ -85,7 +90,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   if (pathname === "/") return <LoadingScreen />;
 
   return (
-    <div className="min-h-screen grid grid-cols-1 md:grid-cols-[16rem_1fr] print:block">
+    <div className="min-h-screen min-w-0 grid grid-cols-1 md:grid-cols-[16rem_minmax(0,1fr)] print:block">
       <div
         className={`fixed inset-y-0 left-0 z-50 w-64 transition-transform duration-200 print:hidden md:static md:translate-x-0 ${
           mobileMenuOpen ? "translate-x-0" : "-translate-x-full"
@@ -102,8 +107,11 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
         />
       )}
       <div className="flex min-h-screen flex-col bg-[#faf9f7]">
-        <header className="relative flex items-center justify-between border-b border-[#e7e5e4] bg-white px-6 py-4 shadow-sm print:hidden">
-          <div className="absolute inset-x-0 top-0 h-1 bg-[#c62828]" />
+        <header className="sticky top-0 z-30 flex items-center justify-between border-b border-white/70 bg-white/85 px-6 py-4 shadow-sm backdrop-blur-xl print:hidden">
+          <div
+            className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r via-red-500 to-amber-400"
+            style={{ backgroundImage: `linear-gradient(to right, ${config?.colorMarca ?? "#c62828"}, #ef4444, #fbbf24)` }}
+          />
           <div className="flex items-center gap-3">
             <button
               type="button"
@@ -114,9 +122,25 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
             >
               {mobileMenuOpen ? <X size={20} /> : <Menu size={20} />}
             </button>
+            {config?.logoUrl && (
+              <Image
+                src={config.logoUrl}
+                alt=""
+                width={36}
+                height={36}
+                unoptimized
+                className="h-9 w-9 rounded object-contain"
+              />
+            )}
             <div>
               <h1 className="text-lg font-bold tracking-wide text-[#292524]">
-                TESLA <span className="font-medium text-[#c62828]">POTOSÍ</span>
+                {config?.nombreComercial ?? "Transporte Tesla"}{" "}
+                <span
+                  className="font-medium"
+                  style={{ color: config?.colorMarca ?? "#c62828" }}
+                >
+                  {config?.ciudadBase ?? "Potosí"}
+                </span>
               </h1>
               <p className="text-xs text-stone-500">Transporte terrestre · Bolivia</p>
             </div>
@@ -128,8 +152,10 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
             <p className="text-xs capitalize text-stone-500">{user.role}</p>
           </div>
         </header>
-        <main className="flex-1 overflow-y-auto bg-[#faf9f7] p-6 print:overflow-visible print:bg-white print:p-0">
-          {children}
+        <main className="app-main min-w-0 flex-1 overflow-y-auto p-3 sm:p-6 print:overflow-visible print:bg-white print:p-0">
+          <div key={pathname} className="route-enter">
+            {children}
+          </div>
         </main>
       </div>
     </div>

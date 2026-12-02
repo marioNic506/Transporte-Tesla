@@ -1,6 +1,5 @@
 import { adminMutation as mutation, adminQuery as query } from "./authz";
 import { v } from "convex/values";
-import { Id } from "./_generated/dataModel";
 
 // =========================
 // 1) Crear encabezado de movimiento

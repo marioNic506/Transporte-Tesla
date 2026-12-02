@@ -5,10 +5,17 @@ import { useState } from "react";
 import { useQuery } from "convex/react";
 import { api } from "../../../convex/_generated/api";
 import { Search, UserPlus } from "lucide-react";
+import { EmptyState } from "@/components/ui/empty-state";
+import { Skeleton } from "@/components/ui/skeleton";
 
 export default function ListaDeClientes() {
   const [busqueda, setBusqueda] = useState("");
-  const clientes = useQuery(api.clientes.listar, { busqueda }) ?? [];
+  const clientesQuery = useQuery(api.clientes.listar, { busqueda });
+  const clientes = clientesQuery ?? [];
+
+  if (clientesQuery === undefined) {
+    return <main className="space-y-4 p-3 sm:p-6"><Skeleton className="h-10 w-48" /><Skeleton className="h-72 rounded-2xl" /></main>;
+  }
 
   return (
     <div className="min-h-screen bg-[#faf9f7] p-6 space-y-8 transition-colors duration-300">
@@ -59,7 +66,7 @@ export default function ListaDeClientes() {
                 </tr>
               </thead>
               <tbody>
-                {clientes.map((c: any) => (
+                {clientes.map((c) => (
                   <tr
                     key={c._id}
                     className="border-t border-[#e7e5e4] hover:bg-[#fef2f2] transition"
@@ -87,9 +94,10 @@ export default function ListaDeClientes() {
             </table>
           </div>
         ) : (
-          <div className="p-6 text-center text-stone-600">
-            No se encontraron clientes con ese criterio.
-          </div>
+          <EmptyState
+            title="No se encontraron clientes"
+            description="Prueba con otros términos de búsqueda o registra un cliente nuevo."
+          />
         )}
       </div>
     </div>

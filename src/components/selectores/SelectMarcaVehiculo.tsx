@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useQuery } from "convex/react";
 import { api } from "../../../convex/_generated/api";
-import { Plus, Search } from "lucide-react";
+import { Search } from "lucide-react";
 
 type Props = {
   valueName?: string;

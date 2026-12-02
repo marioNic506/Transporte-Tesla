@@ -27,7 +27,9 @@ export default defineSchema({
       )
     ),
     sellerInviteCode: v.optional(v.string()),
+    sellerLocation: v.optional(v.string()),
     sellerStatus: v.optional(v.union(v.literal("active"), v.literal("terminated"))),
+    sellerContractDeletedAt: v.optional(v.number()),
     sellerTerminatedAt: v.optional(v.number()),
     sellerTerminatedBy: v.optional(v.id("users")),
     sellerReactivatedAt: v.optional(v.number()),
@@ -44,6 +46,31 @@ export default defineSchema({
     usedAt: v.optional(v.number()),
     revokedAt: v.optional(v.number()),
   }).index("by_code_hash", ["codeHash"]),
+
+  auditoria: defineTable({
+    usuarioId: v.optional(v.id("users")),
+    accion: v.string(),
+    entidad: v.string(),
+    entidadId: v.optional(v.string()),
+    detalles: v.optional(v.string()),
+    creadoEn: v.number(),
+  })
+    .index("by_usuario", ["usuarioId"])
+    .index("by_entidad", ["entidad", "entidadId"])
+    .index("by_creadoEn", ["creadoEn"]),
+
+  configuracion_empresa: defineTable({
+    nombreComercial: v.optional(v.string()),
+    logoStorageId: v.optional(v.id("_storage")),
+    colorMarca: v.optional(v.string()),
+    whatsapp: v.optional(v.string()),
+    direccion: v.optional(v.string()),
+    moneda: v.optional(v.string()),
+    textoPie: v.optional(v.string()),
+    politicaCancelacion: v.optional(v.string()),
+    ciudadBase: v.optional(v.string()),
+    ocultarTallerYCompras: v.optional(v.boolean()),
+  }),
 
   // ======= MAESTRAS =======
   categorias: defineTable({
@@ -71,6 +98,8 @@ vehiculos: defineTable({
 
   patente: v.optional(v.string()),
   capacidad: v.optional(v.number()),
+  pisos: v.optional(v.number()),
+  asientosPiso1: v.optional(v.number()),
   anio: v.optional(v.number()),
   descripcion: v.optional(v.string()),
   caracteristicas: v.optional(v.array(v.string())),
@@ -529,13 +558,14 @@ facturas_ventas: defineTable({
   items: v.array(
     v.object({
       viajeId: v.id("viajes"),
-      descripcion: v.string(),   // Ej: "Mina X → Planta Y"
+      descripcion: v.string(),   // Ej.: "Potosí → Uyuni"
       cantidad: v.number(),      // normalmente 1 viaje
       precioUnitario: v.number(),
       subtotal: v.number(),
       asiento: v.optional(v.number()),
       pasajeroAlias: v.optional(v.string()),
       pasajeroNombre: v.optional(v.string()),
+      pasajeroParentesco: v.optional(v.string()),
       pasajeroDocumento: v.optional(v.string()),
       pasajeroTelefono: v.optional(v.string()),
       pasajeroDireccion: v.optional(v.string()),
@@ -606,6 +636,16 @@ viajes: defineTable({
   // Legacy distance is retained on existing records but is no longer used.
   distanciaKm: v.optional(v.number()),
   precioPasaje: v.optional(v.number()),
+  tarifasServicio: v.optional(
+    v.array(
+      v.object({
+        nombre: v.string(),
+        asientoDesde: v.number(),
+        asientoHasta: v.number(),
+        precio: v.number(),
+      })
+    )
+  ),
   fecha: v.optional(v.string()), // opcional, si no se carga desde UI
   horaSalida: v.optional(v.string()),
   estado: v.union(
@@ -638,6 +678,16 @@ viajes_historial: defineTable({
     destino: v.string(),
     distanciaKm: v.optional(v.number()),
     precioPasaje: v.optional(v.number()),
+    tarifasServicio: v.optional(
+      v.array(
+        v.object({
+          nombre: v.string(),
+          asientoDesde: v.number(),
+          asientoHasta: v.number(),
+          precio: v.number(),
+        })
+      )
+    ),
     fecha: v.optional(v.string()),
     horaSalida: v.optional(v.string()),
     estado: v.union(
@@ -718,6 +768,7 @@ pasajes: defineTable({
   clienteId: v.id("clientes_ventas"),
   pasajeroAlias: v.optional(v.string()),
   pasajeroNombre: v.optional(v.string()),
+  pasajeroParentesco: v.optional(v.string()),
   pasajeroDocumento: v.optional(v.string()),
   pasajeroTelefono: v.optional(v.string()),
   pasajeroDireccion: v.optional(v.string()),

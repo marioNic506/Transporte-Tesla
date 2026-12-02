@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import Image from "next/image";
-import { Bus, Plus, QrCode, Receipt, Users } from "lucide-react";
+import { Bus, MapPin, Plus, QrCode, Receipt, Users } from "lucide-react";
 import { useState } from "react";
 import { useMutation, useQuery } from "convex/react";
 import { api } from "@convex/_generated/api";
@@ -110,6 +110,12 @@ export default function VendedorPage() {
             </label>
           </div>
         </div>
+        {user?.sellerLocation && (
+          <div className="mt-4 inline-flex items-center gap-2 rounded-full bg-red-50 px-3 py-1.5 text-sm font-medium text-red-800">
+            <MapPin size={16} aria-hidden="true" />
+            Operando en {user.sellerLocation}
+          </div>
+        )}
         {photoError && (
           <p role="alert" className="mt-3 text-sm text-red-700">{photoError}</p>
         )}

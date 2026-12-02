@@ -5,6 +5,7 @@ import { useState } from "react";
 import { useQuery } from "convex/react";
 import { api } from "../../../convex/_generated/api";
 import { Search, UserPlus, Eye } from "lucide-react";
+import { ExportCsvButton } from "@/components/ExportCsvButton";
 
 function nombreCanalRegistro(canal?: string) {
   switch (canal) {
@@ -33,12 +34,28 @@ export default function ClientesVentasPage() {
             Registro de pasajeros y sus datos de contacto en Bolivia.
           </p>
         </div>
-        <Link
-          href="/clientes-ventas/nuevo"
-          className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#c62828] hover:bg-[#a61f1f] text-white font-semibold shadow-sm"
-        >
-          <UserPlus size={18} /> Registrar pasajero
-        </Link>
+        <div className="flex flex-wrap gap-3">
+          <ExportCsvButton
+            filename={`pasajeros-${new Date().toISOString().slice(0, 10)}.csv`}
+            headers={["Nombre para boleto", "Nombre completo", "CI / NIT", "Celular", "Correo", "Fecha de registro", "Canal de registro", "Estado"]}
+            rows={clientes.map((cliente) => [
+              cliente.alias?.trim() || cliente.razonSocial,
+              cliente.razonSocial,
+              cliente.cuit,
+              cliente.telefono,
+              cliente.email,
+              new Date(cliente.creadoEn).toLocaleString("es-BO"),
+              nombreCanalRegistro(cliente.canalRegistro),
+              cliente.estado,
+            ])}
+          />
+          <Link
+            href="/clientes-ventas/nuevo"
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#c62828] hover:bg-[#a61f1f] text-white font-semibold shadow-sm"
+          >
+            <UserPlus size={18} /> Registrar pasajero
+          </Link>
+        </div>
       </header>
 
       {/* 🔹 Buscador */}

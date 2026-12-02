@@ -1,22 +1,25 @@
 "use client";
 
 import { useState } from "react";
+import type { Id } from "../../../convex/_generated/dataModel";
 import { useQuery, useMutation } from "convex/react";
 import { api } from "../../../convex/_generated/api";
 import Link from "next/link";
 import {
   Search,
   User,
-  MoreVertical,
-  Eye,
   Pencil,
   Trash2,
   PlusCircle,
   FileText,
 } from "lucide-react";
+import { confirmDialog } from "@/components/ui/confirm-dialog";
+import { Skeleton } from "@/components/ui/skeleton";
+import { ExportCsvButton } from "@/components/ExportCsvButton";
 
 export default function ChoferesPage() {
-  const data = useQuery(api.choferes.listar) ?? [];
+  const dataQuery = useQuery(api.choferes.listar);
+  const data = dataQuery ?? [];
   const stats = useQuery(api.choferes.estadisticas) ?? {
     total: 0,
     activos: 0,
@@ -26,15 +29,19 @@ export default function ChoferesPage() {
   const eliminar = useMutation(api.choferes.eliminar);
   const [busqueda, setBusqueda] = useState("");
 
-  const handleEliminar = async (id: string, nombre: string) => {
-    if (!confirm(`¿Eliminar al chofer ${nombre}?`)) return;
-    await eliminar({ id: id as any });
+  const handleEliminar = async (id: Id<"choferes">, nombre: string) => {
+    if (!await confirmDialog(`¿Eliminar al chofer ${nombre}?`)) return;
+    await eliminar({ id: id });
   };
 
-  const filtrados = data.filter((c: any) => {
+  const filtrados = data.filter((c) => {
     const texto = `${c.nombre} ${c.apellido} ${c.dni}`.toLowerCase();
     return texto.includes(busqueda.toLowerCase());
   });
+
+  if (dataQuery === undefined) {
+    return <main className="space-y-4 p-3 sm:p-6"><Skeleton className="h-10 w-48" /><Skeleton className="h-72 rounded-2xl" /></main>;
+  }
 
   return (
     <div className="min-h-screen bg-[#f8fafa] dark:bg-[#faf9f7] p-6 transition-colors">
@@ -44,7 +51,19 @@ export default function ChoferesPage() {
           Choferes
         </h1>
 
-        <div className="flex items-center gap-4">
+        <div className="flex flex-wrap items-center gap-4">
+          <ExportCsvButton
+            filename={`choferes-${new Date().toISOString().slice(0, 10)}.csv`}
+            headers={["Nombre", "Apellido", "CI", "Licencia", "Teléfono", "Estado"]}
+            rows={filtrados.map((chofer) => [
+              chofer.nombre,
+              chofer.apellido,
+              chofer.dni,
+              chofer.licencia,
+              chofer.telefono,
+              chofer.estado,
+            ])}
+          />
           <Link
             href="/contratos-choferes"
             className="inline-flex items-center gap-2 rounded-lg border border-stone-300 bg-white px-4 py-2 font-medium text-stone-800 hover:bg-stone-50"
@@ -112,7 +131,7 @@ export default function ChoferesPage() {
                 </tr>
               )}
 
-              {filtrados.map((c: any) => (
+              {filtrados.map((c) => (
                 <tr
                   key={c._id}
                   className="border-t border-[#d8ecec] dark:border-[#e7e5e4] hover:bg-[#eefafa] dark:hover:bg-[#fef2f2] transition"
@@ -158,7 +177,15 @@ export default function ChoferesPage() {
 
 /* === COMPONENTES AUXILIARES === */
 
-function KpiCard({ label, value, color }: any) {
+function KpiCard({
+  label,
+  value,
+  color,
+}: {
+  label: string;
+  value: number;
+  color: string;
+}) {
   return (
     <div className="bg-white dark:bg-[#ffffff] rounded-xl shadow-md p-6 border border-[#e1efef] dark:border-[#e7e5e4] transition">
       <div className="flex items-center gap-4">
@@ -182,7 +209,7 @@ function KpiCard({ label, value, color }: any) {
 }
 
 function Estado({ estado }: { estado: string }) {
-  const map: any = {
+  const map: Record<string, string> = {
     ACTIVO:
       "bg-green-100 text-green-800 dark:bg-green-800/30 dark:text-green-300",
     INACTIVO:

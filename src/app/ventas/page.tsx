@@ -1,6 +1,6 @@
 "use client";
 import React from "react";
-import { useQuery } from "convex/react";
+import { usePaginatedQuery, useQuery } from "convex/react";
 import { api } from "@convex/_generated/api";
 import {
   Search,
@@ -10,10 +10,19 @@ import {
   ArrowUpRight,
   ArrowDownRight,
 } from "lucide-react";
+import { ExportCsvButton } from "@/components/ExportCsvButton";
 
 export default function VentasPage() {
-  const facturas = useQuery(api.facturas_ventas.listarConCliente) ?? [];
-  const stats = useQuery(api.facturas_ventas.estadisticas);
+  const {
+    results: facturas,
+    status: estadoFacturas,
+    loadMore,
+  } = usePaginatedQuery(
+    api.facturas_ventas.listarConClientePaginado,
+    {},
+    { initialNumItems: 50 },
+  );
+  const stats = useQuery(api.facturas_ventas.estadisticasResumen);
 
   // Formato de moneda boliviana.
   const fmt = (n: number) =>
@@ -30,16 +39,29 @@ export default function VentasPage() {
         <h1 className="text-2xl font-bold text-[#1a3b47] dark:text-[#292524]">
           Pasajes vendidos
         </h1>
-        <div className="relative">
-          <input
-            type="text"
-            placeholder="Buscar comprobantes..."
-            className="pl-10 pr-4 py-2 border border-[#d2e6e9] dark:border-[#d6d3d1] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#c62828] bg-white dark:bg-[#ffffff] text-gray-700 dark:text-stone-800 w-64 shadow-sm"
+        <div className="flex items-center gap-3">
+          <ExportCsvButton
+            filename={`ventas-${new Date().toISOString().slice(0, 10)}.csv`}
+            headers={["Comprobante", "Pasajero", "Fecha", "Total", "Estado"]}
+            rows={facturas.map((factura) => [
+              factura.numero,
+              factura.clienteRazonSocial || factura.clienteAlias,
+              factura.fecha,
+              factura.total,
+              factura.estado,
+            ])}
           />
-          <Search
-            className="absolute left-3 top-2.5 text-[#78716c] dark:text-[#5ba7a1]"
-            size={20}
-          />
+          <div className="relative">
+            <input
+              type="text"
+              placeholder="Buscar comprobantes..."
+              className="pl-10 pr-4 py-2 border border-[#d2e6e9] dark:border-[#d6d3d1] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#c62828] bg-white dark:bg-[#ffffff] text-gray-700 dark:text-stone-800 w-64 shadow-sm"
+            />
+            <Search
+              className="absolute left-3 top-2.5 text-[#78716c] dark:text-[#5ba7a1]"
+              size={20}
+            />
+          </div>
         </div>
       </div>
 
@@ -80,6 +102,11 @@ export default function VentasPage() {
           />
         </div>
       )}
+      {stats?.truncado && (
+        <p className="-mt-6 mb-8 text-xs text-stone-500">
+          Resumen de las 500 facturas más recientes.
+        </p>
+      )}
 
       {/* Tabla */}
       <div className="bg-white dark:bg-[#ffffff] rounded-xl shadow-md border border-[#e1efef] dark:border-[#e7e5e4] p-6">
@@ -98,7 +125,7 @@ export default function VentasPage() {
             </tr>
           </thead>
           <tbody>
-            {facturas.map((f: any) => (
+            {facturas.map((f) => (
               <tr
                 key={f._id}
                 className="border-t border-[#d8ecec] dark:border-[#e7e5e4] hover:bg-[#eefafa] dark:hover:bg-[#fef2f2] transition"
@@ -107,7 +134,7 @@ export default function VentasPage() {
                   {f.numero}
                 </td>
                 <td className="p-3 text-[#1a3b47] dark:text-[#44403c]">
-                  {f.clienteNombre}
+                  {f.clienteRazonSocial || f.clienteAlias}
                 </td>
                 <td className="p-3 text-[#1a3b47] dark:text-[#44403c]">
                   {f.fecha}
@@ -123,13 +150,36 @@ export default function VentasPage() {
           </tbody>
         </table>
       </div>
+      {estadoFacturas === "CanLoadMore" && (
+        <button
+          type="button"
+          onClick={() => loadMore(50)}
+          className="mt-4 rounded-lg border border-stone-300 px-4 py-2 text-sm font-semibold text-stone-700 hover:bg-stone-50"
+        >
+          Cargar más facturas
+        </button>
+      )}
     </div>
   );
 }
 
 /* ---------- COMPONENTES ---------- */
 
-function KpiCard({ icon: Icon, color, label, value, subtitle, trend }: any) {
+function KpiCard({
+  icon: Icon,
+  color,
+  label,
+  value,
+  subtitle,
+  trend,
+}: {
+  icon: import("lucide-react").LucideIcon;
+  color: string;
+  label: string;
+  value: number | string;
+  subtitle?: string;
+  trend: string;
+}) {
   const TrendIcon =
     trend === "up" ? (
       <ArrowUpRight className="text-green-500" size={18} />
@@ -172,7 +222,7 @@ function KpiCard({ icon: Icon, color, label, value, subtitle, trend }: any) {
 }
 
 function EstadoPill({ estado }: { estado: string }) {
-  const map: any = {
+  const map: Record<string, string> = {
     PAGADA:
       "bg-green-100 text-green-800 dark:bg-green-800/30 dark:text-green-300",
     PAGADA_SIMULADA:

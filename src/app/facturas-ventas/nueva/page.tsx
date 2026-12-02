@@ -1,12 +1,33 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useQuery, useMutation } from "convex/react";
+import { usePaginatedQuery, useQuery, useMutation } from "convex/react";
 import { api } from "@convex/_generated/api";
 import { useState, useEffect, type FormEvent } from "react";
-import { ArrowLeft, Save, Loader2, UserPlus } from "lucide-react";
+import { ArrowLeft, BusFront, Save, Loader2, UserPlus } from "lucide-react";
 import Link from "next/link";
 import type { Id } from "@convex/_generated/dataModel";
+import { calcularTotalesPasajes } from "@convex/lib/ticketTotals";
+import { tarifaParaAsiento } from "@convex/lib/serviceFares";
+import {
+  ciNitBoliviaSchema,
+  correoSchema,
+  fieldErrorFor,
+  getConvexErrorMessage,
+  getFieldErrors,
+  montoBobSchema,
+  telefonoBoliviaSchema,
+  trimmedText,
+  type FieldErrors,
+} from "@/lib/validators";
+import { z } from "zod";
+
+const pasajeroRapidoSchema = z.object({
+  nombre: trimmedText("El nombre completo", 2, 120),
+  ci: ciNitBoliviaSchema,
+  telefono: telefonoBoliviaSchema,
+  email: correoSchema,
+});
 
 type ItemVenta = {
   viajeId: Id<"viajes">;
@@ -15,9 +36,8 @@ type ItemVenta = {
   cantidad: number;
   precioUnitario: number;
   subtotal: number;
-  base: number;
-  comisionChofer: number;
   tipoVehiculoNombre: string;
+  servicioNombre: string;
 };
 
 type ClienteSeleccionado = {
@@ -33,12 +53,21 @@ export default function NuevaFacturaVentaPage() {
   // 🔹 Queries
   const clientesQuery = useQuery(api.clientes_ventas.listar, {});
   const clientes = clientesQuery ?? [];
-  const viajes = useQuery(api.viajes.listarConVehiculoYPrecio) ?? [];
+  const {
+    results: viajes,
+    status: estadoViajes,
+    loadMore: cargarMasViajes,
+  } = usePaginatedQuery(
+    api.viajes.listarConVehiculoYPrecioPaginado,
+    {},
+    { initialNumItems: 50 },
+  );
   const ultimoNumero = useQuery(api.facturas_ventas.ultimoNumeroPorSucursal, {
     sucursal: "PT01",
   });
   const [viajeSeleccionadoId, setViajeSeleccionadoId] =
     useState<Id<"viajes"> | null>(null);
+  const [selectedFloor, setSelectedFloor] = useState(1);
   const asientosViaje = useQuery(
     api.viajes.asientosDelViaje,
     viajeSeleccionadoId ? { viajeId: viajeSeleccionadoId } : "skip"
@@ -57,6 +86,7 @@ export default function NuevaFacturaVentaPage() {
   const [telefonoPasajero, setTelefonoPasajero] = useState("");
   const [emailPasajero, setEmailPasajero] = useState("");
   const [savingPassenger, setSavingPassenger] = useState(false);
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [success, setSuccess] = useState("");
   const [tipoComprobante, setTipoComprobante] = useState<
     "FACTURA_A" | "FACTURA_B" | "FACTURA_C"
@@ -79,8 +109,6 @@ export default function NuevaFacturaVentaPage() {
     hourCycle: "h23",
   }).format(ahora);
   const fechaHoy = fecha;
-
-  const COMISION_CHOFER_PORC = 0.1;
 
   // 🔹 Generar número correlativo
   useEffect(() => {
@@ -105,35 +133,70 @@ export default function NuevaFacturaVentaPage() {
   const viajeSeleccionado = viajesCliente.find(
     (viaje) => viaje._id === viajeSeleccionadoId
   );
+  const lowerFloorSeats =
+    asientosViaje?.asientosPiso1 ??
+    Math.ceil((asientosViaje?.capacidad ?? 0) / 2);
+  const floorMaps = asientosViaje
+    ? asientosViaje.pisos === 2
+      ? [
+          {
+            floor: 1,
+            label: "Piso inferior",
+            seats: Array.from({ length: lowerFloorSeats }, (_, index) => index + 1),
+          },
+          {
+            floor: 2,
+            label: "Piso superior",
+            seats: Array.from(
+              {
+                length: asientosViaje.capacidad - lowerFloorSeats,
+              },
+              (_, index) => lowerFloorSeats + index + 1,
+            ),
+          },
+        ]
+      : [
+          {
+            floor: 1,
+            label: "Piso único",
+            seats: Array.from(
+              { length: asientosViaje.capacidad },
+              (_, index) => index + 1,
+            ),
+          },
+        ]
+    : [];
+  const activeFloorMap =
+    floorMaps.find((floorMap) => floorMap.floor === selectedFloor) ??
+    floorMaps[0];
 
   async function handleRegistrarPasajeroRapido(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError("");
     setSuccess("");
+    setFieldErrors({});
 
     if (!clientesQuery) {
       setError("Espera a que cargue la lista de pasajeros e inténtalo otra vez.");
       return;
     }
 
-    const nombre = nombrePasajero.trim();
-    const documento = ciPasajero.replace(/\D/g, "");
-    const telefono = telefonoPasajero.trim();
-    if (nombre.length < 2) {
-      setError("Ingresa el nombre completo del pasajero.");
+    const parsedPassenger = pasajeroRapidoSchema.safeParse({
+      nombre: nombrePasajero,
+      ci: ciPasajero,
+      telefono: telefonoPasajero,
+      email: emailPasajero,
+    });
+    if (!parsedPassenger.success) {
+      setFieldErrors(getFieldErrors(parsedPassenger.error));
+      setError("Revisa los campos indicados antes de registrar al pasajero.");
       return;
     }
-    if (documento.length < 5 || documento.length > 15) {
-      setError("La CI debe tener entre 5 y 15 dígitos.");
-      return;
-    }
-    if (!telefono) {
-      setError("Ingresa un número de teléfono de contacto.");
-      return;
-    }
+    const { nombre, ci: documento, telefono, email } = parsedPassenger.data;
+    const documentoNormalizado = documento.replace(/\D/g, "");
 
     const existente = clientes.find(
-      (cliente) => cliente.cuit.replace(/\D/g, "") === documento
+      (cliente) => cliente.cuit.replace(/\D/g, "") === documentoNormalizado
     );
     if (existente) {
       if (existente.estado !== "ACTIVO") {
@@ -157,7 +220,7 @@ export default function NuevaFacturaVentaPage() {
         cuit: documento,
         direccion: "",
         telefono,
-        email: emailPasajero.trim(),
+        email,
         estado: "ACTIVO",
       });
       setPasajeroCreado({
@@ -175,11 +238,11 @@ export default function NuevaFacturaVentaPage() {
       setMostrarAltaRapida(false);
       setSuccess("Pasajero registrado y seleccionado. Elige la salida y el asiento.");
     } catch (err) {
-      const message =
-        err instanceof Error ? err.message : "No se pudo registrar al pasajero.";
+      const message = getConvexErrorMessage(err, "No se pudo registrar al pasajero.");
       if (message.includes("Ya existe un pasajero")) {
         const pasajeroRegistrado = clientes.find(
-          (cliente) => cliente.cuit.replace(/\D/g, "") === documento
+          (cliente) =>
+            cliente.cuit.replace(/\D/g, "") === documentoNormalizado
         );
         if (pasajeroRegistrado?.estado === "ACTIVO") {
           setPasajeroCreado({
@@ -199,6 +262,7 @@ export default function NuevaFacturaVentaPage() {
         }
       } else {
         setError(message);
+        setFieldErrors({});
       }
     } finally {
       setSavingPassenger(false);
@@ -206,12 +270,24 @@ export default function NuevaFacturaVentaPage() {
   }
 
   const addSeat = (viaje: (typeof viajes)[number], asiento: number) => {
-    const base = viaje.precioPasaje ?? 0;
-    const baseValida = Number.isFinite(base) && base > 0 ? base : 0;
-    const comisionChofer = baseValida * COMISION_CHOFER_PORC;
-    const precioTotal = baseValida + comisionChofer;
+    const tarifa = tarifaParaAsiento(
+      asiento,
+      viaje.tarifasServicio,
+      viaje.precioPasaje,
+    );
+    if (!tarifa || !Number.isFinite(tarifa.precio) || tarifa.precio <= 0) {
+      setError(`No hay precio configurado para el asiento ${asiento}.`);
+      return;
+    }
 
     const desc = `${viaje.origen} → ${viaje.destino} · Asiento ${asiento}`;
+
+    if (items.some((item) => item.viajeId === viaje._id)) {
+      setError(
+        "El pasajero seleccionado ya tiene un asiento para esta salida. Registra otra venta con los datos del siguiente viajero."
+      );
+      return;
+    }
 
     if (
       items.some(
@@ -229,27 +305,31 @@ export default function NuevaFacturaVentaPage() {
         asiento,
         descripcion: desc,
         cantidad: 1,
-        precioUnitario: precioTotal,
-        subtotal: precioTotal,
-        base: baseValida,
-        comisionChofer,
+        precioUnitario: tarifa.precio,
+        subtotal: tarifa.precio,
         tipoVehiculoNombre: viaje.tipoVehiculoNombre,
+        servicioNombre: tarifa.nombre,
       },
     ]);
   };
 
   // 🔹 Calcular totales
-  const subtotal = items.reduce((acc, i) => acc + i.subtotal, 0);
-  const iva = subtotal * 0.13;
-  const total = subtotal + iva;
+  const { importePasajes: subtotal, iva, total } = calcularTotalesPasajes(
+    items.reduce((acc, item) => acc + item.subtotal, 0)
+  );
 
   // 🔹 Guardar factura
   async function handleGuardar() {
     if (!clienteId || numero.length !== 12 || items.length === 0) {
+      setFieldErrors({
+        ...fieldErrors,
+        ...(!clienteId ? { clienteId: "Selecciona un pasajero." } : {}),
+      });
       setError("Completa pasajero, número y al menos un asiento.");
       return;
     }
-    if (items.some((item) => item.base <= 0)) {
+    setFieldErrors({});
+    if (items.some((item) => !montoBobSchema.safeParse(item.precioUnitario).success)) {
       setError(
         "Cada salida debe tener un precio por pasaje configurado."
       );
@@ -281,9 +361,7 @@ export default function NuevaFacturaVentaPage() {
       });
       router.push("/facturas-ventas");
     } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Error al crear la factura."
-      );
+      setError(getConvexErrorMessage(err, "Error al crear la factura."));
     } finally {
       setSaving(false);
     }
@@ -345,6 +423,7 @@ export default function NuevaFacturaVentaPage() {
             </div>
             {mostrarAltaRapida ? (
               <form
+                noValidate
                 onSubmit={handleRegistrarPasajeroRapido}
                 className="space-y-3 rounded-xl border border-red-100 bg-red-50/50 p-4"
               >
@@ -358,13 +437,18 @@ export default function NuevaFacturaVentaPage() {
                       autoComplete="name"
                       required
                       value={nombrePasajero}
-                      onChange={(event) => setNombrePasajero(event.target.value)}
+                      {...fieldErrorFor(fieldErrors, "nombre")}
+                      onChange={(event) => {
+                        setNombrePasajero(event.target.value);
+                        setFieldErrors((current) => ({ ...current, nombre: "" }));
+                      }}
                       className="w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-stone-800"
                     />
+                    {fieldErrors.nombre && <p id="nombre-error" className="mt-1 text-sm text-red-700">{fieldErrors.nombre}</p>}
                   </div>
                   <div>
                     <label htmlFor="pasajero-ci" className="mb-1 block text-sm text-stone-700">
-                      CI *
+                      CI / NIT *
                     </label>
                     <input
                       id="pasajero-ci"
@@ -373,10 +457,15 @@ export default function NuevaFacturaVentaPage() {
                       required
                       maxLength={18}
                       value={ciPasajero}
-                      onChange={(event) => setCiPasajero(event.target.value)}
+                      {...fieldErrorFor(fieldErrors, "ci")}
+                      onChange={(event) => {
+                        setCiPasajero(event.target.value);
+                        setFieldErrors((current) => ({ ...current, ci: "" }));
+                      }}
                       placeholder="Número de cédula"
                       className="w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-stone-800"
                     />
+                    {fieldErrors.ci && <p id="ci-error" className="mt-1 text-sm text-red-700">{fieldErrors.ci}</p>}
                   </div>
                   <div>
                     <label htmlFor="pasajero-telefono" className="mb-1 block text-sm text-stone-700">
@@ -388,10 +477,15 @@ export default function NuevaFacturaVentaPage() {
                       autoComplete="tel"
                       required
                       value={telefonoPasajero}
-                      onChange={(event) => setTelefonoPasajero(event.target.value)}
+                      {...fieldErrorFor(fieldErrors, "telefono")}
+                      onChange={(event) => {
+                        setTelefonoPasajero(event.target.value);
+                        setFieldErrors((current) => ({ ...current, telefono: "" }));
+                      }}
                       placeholder="Ej.: 7XXXXXXX"
                       className="w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-stone-800"
                     />
+                    {fieldErrors.telefono && <p id="telefono-error" className="mt-1 text-sm text-red-700">{fieldErrors.telefono}</p>}
                   </div>
                   <div>
                     <label htmlFor="pasajero-email" className="mb-1 block text-sm text-stone-700">
@@ -402,9 +496,14 @@ export default function NuevaFacturaVentaPage() {
                       type="email"
                       autoComplete="email"
                       value={emailPasajero}
-                      onChange={(event) => setEmailPasajero(event.target.value)}
+                      {...fieldErrorFor(fieldErrors, "email")}
+                      onChange={(event) => {
+                        setEmailPasajero(event.target.value);
+                        setFieldErrors((current) => ({ ...current, email: "" }));
+                      }}
                       className="w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-stone-800"
                     />
+                    {fieldErrors.email && <p id="email-error" className="mt-1 text-sm text-red-700">{fieldErrors.email}</p>}
                   </div>
                 </div>
                 <div className="flex flex-wrap gap-2">
@@ -426,36 +525,41 @@ export default function NuevaFacturaVentaPage() {
                 </div>
               </form>
             ) : (
-              <select
-                id="pasajero-existente"
-                value={clienteId}
-                onChange={(e) => {
-                  setClienteId(e.target.value as Id<"clientes_ventas">);
-                  setItems([]);
-                  setError("");
-                  setSuccess("");
-                }}
-                className="w-full rounded-lg border border-[#d6d3d1] bg-white px-3 py-2 text-stone-800 focus:ring-2 focus:ring-[#c62828]"
-              >
-                <option value="">Seleccionar pasajero</option>
-                {pasajeroCreado &&
-                  !clientes.some((cliente) => cliente._id === pasajeroCreado._id) && (
-                    <option value={pasajeroCreado._id}>
-                      {pasajeroCreado.alias
-                        ? `${pasajeroCreado.alias} (${pasajeroCreado.razonSocial})`
-                        : pasajeroCreado.razonSocial}
-                    </option>
-                  )}
-                {clientes
-                  .filter((cliente) => cliente.estado === "ACTIVO")
-                  .map((cliente) => (
-                    <option key={cliente._id} value={cliente._id}>
-                      {cliente.alias
-                        ? `${cliente.alias} (${cliente.razonSocial})`
-                        : cliente.razonSocial}
-                    </option>
-                  ))}
-              </select>
+              <>
+                <select
+                  id="pasajero-existente"
+                  value={clienteId}
+                  {...fieldErrorFor(fieldErrors, "clienteId")}
+                  onChange={(e) => {
+                    setClienteId(e.target.value as Id<"clientes_ventas">);
+                    setItems([]);
+                    setError("");
+                    setFieldErrors((current) => ({ ...current, clienteId: "" }));
+                    setSuccess("");
+                  }}
+                  className="w-full rounded-lg border border-[#d6d3d1] bg-white px-3 py-2 text-stone-800 focus:ring-2 focus:ring-[#c62828]"
+                >
+                  <option value="">Seleccionar pasajero</option>
+                  {pasajeroCreado &&
+                    !clientes.some((cliente) => cliente._id === pasajeroCreado._id) && (
+                      <option value={pasajeroCreado._id}>
+                        {pasajeroCreado.alias
+                          ? `${pasajeroCreado.alias} (${pasajeroCreado.razonSocial})`
+                          : pasajeroCreado.razonSocial}
+                      </option>
+                    )}
+                  {clientes
+                    .filter((cliente) => cliente.estado === "ACTIVO")
+                    .map((cliente) => (
+                      <option key={cliente._id} value={cliente._id}>
+                        {cliente.alias
+                          ? `${cliente.alias} (${cliente.razonSocial})`
+                          : cliente.razonSocial}
+                      </option>
+                    ))}
+                </select>
+                {fieldErrors.clienteId && <p id="clienteId-error" className="mt-1 text-sm text-red-700">{fieldErrors.clienteId}</p>}
+              </>
             )}
           </div>
 
@@ -503,7 +607,7 @@ export default function NuevaFacturaVentaPage() {
               Salidas disponibles
             </h3>
             <p className="text-sm text-stone-600">
-              Elige una ruta y luego selecciona los asientos del bus.
+              Elige una salida y asigna un asiento al pasajero seleccionado. Para otro viajero, registra una venta con sus datos.
             </p>
           </div>
 
@@ -515,7 +619,7 @@ export default function NuevaFacturaVentaPage() {
                     <th className="p-3">Ruta y salida</th>
                     <th className="p-3">Bus</th>
                     <th className="p-3 text-center">Capacidad</th>
-                    <th className="p-3 text-right">Precio base / pasaje</th>
+                    <th className="p-3 text-right">Precio final / pasaje (IVA incluido)</th>
                     <th className="p-3 text-center">Asientos</th>
                   </tr>
                 </thead>
@@ -546,16 +650,37 @@ export default function NuevaFacturaVentaPage() {
                       </td>
                       <td className="p-3 text-center">
                         {viaje.capacidad > 0
-                          ? `${viaje.capacidad} asientos`
+                          ? `${viaje.capacidad} asientos · ${viaje.pisos === 2 ? "2 pisos" : "1 piso"}`
                           : "Sin capacidad"}
                       </td>
                       <td className="p-3 text-right">
-                        {viaje.precioPasaje > 0
-                          ? viaje.precioPasaje.toLocaleString("es-BO", {
-                              style: "currency",
-                              currency: "BOB",
-                            })
-                          : "Precio pendiente"}
+                        <div className="space-y-1">
+                          {(viaje.tarifasServicio ?? []).map((tarifa) => (
+                            <p
+                              key={`${tarifa.nombre}-${tarifa.asientoDesde}`}
+                              className="text-xs"
+                            >
+                              <span className="font-semibold">
+                                {tarifa.nombre} ({tarifa.asientoDesde}–{tarifa.asientoHasta}):
+                              </span>{" "}
+                              {tarifa.precio > 0
+                                ? tarifa.precio.toLocaleString("es-BO", {
+                                    style: "currency",
+                                    currency: "BOB",
+                                  })
+                                : "Precio pendiente"}
+                            </p>
+                          ))}
+                          {!viaje.tarifasServicio?.length && viaje.precioPasaje > 0 && (
+                            <p>
+                              {viaje.precioPasaje.toLocaleString("es-BO", {
+                                style: "currency",
+                                currency: "BOB",
+                              })}
+                            </p>
+                          )}
+                          {viaje.precioPasaje <= 0 && "Precio pendiente"}
+                        </div>
                       </td>
                       <td className="p-3 text-center">
                         <button
@@ -565,13 +690,14 @@ export default function NuevaFacturaVentaPage() {
                             viaje.vehiculoEstado !== "OPERATIVO" ||
                             viaje.precioPasaje <= 0
                           }
-                          onClick={() =>
+                          onClick={() => {
+                            setSelectedFloor(1);
                             setViajeSeleccionadoId(
                               viajeSeleccionadoId === viaje._id
                                 ? null
-                                : viaje._id
-                            )
-                          }
+                                : viaje._id,
+                            );
+                          }}
                           className="rounded-lg bg-red-700 px-3 py-2 text-xs font-semibold text-white transition hover:bg-red-800 disabled:cursor-not-allowed disabled:bg-stone-300 disabled:text-stone-600"
                         >
                           {viajeSeleccionadoId === viaje._id
@@ -586,11 +712,24 @@ export default function NuevaFacturaVentaPage() {
             </div>
           ) : (
             <div className="rounded-xl border border-dashed border-stone-300 bg-stone-50 p-6 text-center">
-              <p className="font-medium text-stone-800">No hay salidas futuras</p>
+              <p className="font-medium text-stone-800">
+                {estadoViajes === "LoadingFirstPage"
+                  ? "Cargando salidas..."
+                  : "No hay salidas futuras"}
+              </p>
               <p className="mt-1 text-sm text-stone-600">
                 Registra una salida con bus, capacidad, fecha y hora para vender pasajes.
               </p>
             </div>
+          )}
+          {estadoViajes === "CanLoadMore" && (
+            <button
+              type="button"
+              onClick={() => cargarMasViajes(50)}
+              className="rounded-lg border border-stone-300 px-4 py-2 text-sm font-semibold text-stone-700 hover:bg-stone-50"
+            >
+              Cargar más salidas
+            </button>
           )}
 
           {viajeSeleccionado && (
@@ -599,7 +738,7 @@ export default function NuevaFacturaVentaPage() {
                 <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
                   <div>
                     <h4 className="font-semibold text-stone-900">
-                      Selecciona tu asiento
+                        Selecciona piso y asiento
                     </h4>
                     <p className="text-sm text-stone-600">
                       {viajeSeleccionado.origen} → {viajeSeleccionado.destino}
@@ -626,13 +765,17 @@ export default function NuevaFacturaVentaPage() {
                   </p>
                 ) : (
                   <p className="mb-4 rounded-lg border border-stone-200 bg-white p-3 text-sm text-stone-700">
-                    Precio base por pasaje:{" "}
+                    Precio final por pasaje (IVA incluido):{" "}
                     <strong>
+                      Desde{" "}
                       {viajeSeleccionado.precioPasaje.toLocaleString("es-BO", {
                         style: "currency",
                         currency: "BOB",
                       })}
                     </strong>
+                    <span className="mt-1 block">
+                      El importe exacto depende de la clase del asiento.
+                    </span>
                   </p>
                 )}
 
@@ -647,63 +790,135 @@ export default function NuevaFacturaVentaPage() {
                     Este bus no tiene una capacidad válida. Actualiza el número de asientos en la ficha del bus.
                   </p>
                 ) : (
-                  <div className="mx-auto max-w-md rounded-2xl border border-stone-200 bg-white p-4">
-                    <div className="mb-4 rounded-lg bg-stone-100 px-3 py-2 text-center text-xs font-semibold uppercase tracking-wide text-stone-600">
-                      Frente del bus
-                    </div>
-                    <div className="space-y-2">
-                      {Array.from(
-                        { length: Math.ceil(asientosViaje.capacidad / 4) },
-                        (_, fila) => (
-                          <div
-                            key={fila}
-                            className="grid grid-cols-[repeat(2,minmax(0,1fr))_1.25rem_repeat(2,minmax(0,1fr))] gap-2"
+                  <div className="pb-2">
+                    <div
+                      className="mb-4 flex flex-wrap gap-2"
+                      role="tablist"
+                      aria-label="Piso del bus"
+                    >
+                      {floorMaps.map((floorMap) => {
+                        const active = selectedFloor === floorMap.floor;
+                        const availableSeats = floorMap.seats.filter(
+                          (seat) =>
+                            !asientosViaje.asientosVendidos.includes(seat) &&
+                            !items.some(
+                              (item) => item.viajeId === viajeSeleccionado._id,
+                            ),
+                        ).length;
+                        return (
+                          <button
+                            key={floorMap.floor}
+                            id={`seller-seat-floor-tab-${floorMap.floor}`}
+                            type="button"
+                            role="tab"
+                            aria-selected={active}
+                            aria-controls={`seller-seat-floor-panel-${floorMap.floor}`}
+                            onClick={() => setSelectedFloor(floorMap.floor)}
+                            className={`min-w-40 rounded-xl border px-4 py-3 text-left transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-700 ${
+                              active
+                                ? "border-red-700 bg-red-50 text-red-900 shadow-sm"
+                                : "border-stone-300 bg-white text-stone-700 hover:bg-stone-50"
+                            }`}
                           >
-                            {[0, 1, "pasillo", 2, 3].map((posicion) => {
-                              if (posicion === "pasillo") {
-                                return (
-                                  <div
-                                    key="pasillo"
-                                    aria-hidden="true"
-                                    className="flex items-center justify-center text-[10px] text-stone-400"
-                                  >
-                                    ·
-                                  </div>
-                                );
-                              }
-                              const asiento = fila * 4 + Number(posicion) + 1;
-                              if (asiento > asientosViaje.capacidad) {
-                                return <div key={asiento} />;
-                              }
-                              const vendido = asientosViaje.asientosVendidos.includes(asiento);
-                              const enVenta = items.some(
-                                (item) =>
-                                  item.viajeId === viajeSeleccionado._id &&
-                                  item.asiento === asiento
-                              );
-                              return (
-                                <button
-                                  key={asiento}
-                                  type="button"
-                                  disabled={vendido || enVenta}
-                                  onClick={() => addSeat(viajeSeleccionado, asiento)}
-                                  className={`flex h-11 items-center justify-center rounded-lg border text-sm font-semibold transition ${
-                                    vendido
-                                      ? "cursor-not-allowed border-stone-300 bg-stone-200 text-stone-500"
-                                      : enVenta
-                                        ? "cursor-not-allowed border-amber-400 bg-amber-100 text-amber-900"
-                                        : "border-stone-300 bg-white text-stone-800 hover:border-red-600 hover:bg-red-50"
-                                  }`}
-                                  aria-label={`Asiento ${asiento}${vendido ? " vendido" : enVenta ? " seleccionado" : " disponible"}`}
-                                >
-                                  {asiento}
-                                </button>
-                              );
-                            })}
-                          </div>
-                        )
-                      )}
+                            <span className="block font-semibold">{floorMap.label}</span>
+                            <span className="mt-0.5 block text-xs">
+                              {availableSeats} libres · {floorMap.seats.length} asientos
+                            </span>
+                          </button>
+                        );
+                      })}
                     </div>
+                    {activeFloorMap && (
+                      <section
+                        id={`seller-seat-floor-panel-${activeFloorMap.floor}`}
+                        role="tabpanel"
+                        aria-labelledby={`seller-seat-floor-tab-${activeFloorMap.floor}`}
+                        className="mx-auto max-w-full rounded-2xl border border-slate-300 bg-slate-50 p-3 shadow-sm sm:p-5"
+                      >
+                        <div className="mb-3 flex items-center justify-between gap-3">
+                          <div>
+                            <h5 className="font-bold text-slate-900">
+                              {activeFloorMap.label}
+                            </h5>
+                            <p className="text-sm text-slate-600">
+                              Asientos {activeFloorMap.seats[0]}–
+                              {activeFloorMap.seats[activeFloorMap.seats.length - 1]}
+                            </p>
+                          </div>
+                          <BusFront
+                            size={25}
+                            aria-hidden="true"
+                            className="text-red-700"
+                          />
+                        </div>
+                        <div className="overflow-x-auto rounded-2xl border-2 border-slate-300 bg-white p-3 sm:p-4">
+                          <div className="min-w-max">
+                            <div className="mb-3 flex items-center justify-between rounded-lg bg-red-50 px-3 py-2 text-xs font-bold uppercase tracking-wider text-red-800">
+                              <span className="flex items-center gap-2">
+                                <BusFront size={17} aria-hidden="true" />
+                                Frente del bus
+                              </span>
+                              <span className="text-slate-600">Parte trasera</span>
+                            </div>
+                            <div
+                              className="grid gap-x-2 gap-y-1"
+                              style={{
+                                gridTemplateColumns: `repeat(${Math.ceil(activeFloorMap.seats.length / 4)}, minmax(2.75rem, 2.75rem))`,
+                                gridTemplateRows:
+                                  "repeat(2, 2.75rem) 1rem repeat(2, 2.75rem)",
+                              }}
+                            >
+                              {activeFloorMap.seats.map((asiento, index) => {
+                                const vendido =
+                                  asientosViaje.asientosVendidos.includes(asiento);
+                                const tarifa = tarifaParaAsiento(
+                                  asiento,
+                                  viajeSeleccionado.tarifasServicio,
+                                  viajeSeleccionado.precioPasaje,
+                                );
+                                const enVenta = items.some(
+                                  (item) =>
+                                    item.viajeId === viajeSeleccionado._id &&
+                                    item.asiento === asiento,
+                                );
+                                const pasajeroEnViaje = items.some(
+                                  (item) => item.viajeId === viajeSeleccionado._id,
+                                );
+                                return (
+                                  <button
+                                    key={asiento}
+                                    type="button"
+                                    disabled={vendido || enVenta || pasajeroEnViaje}
+                                    onClick={() =>
+                                      addSeat(viajeSeleccionado, asiento)
+                                    }
+                                    style={{
+                                      gridColumn: Math.floor(index / 4) + 1,
+                                      gridRow: [1, 2, 4, 5][index % 4],
+                                    }}
+                                    className={`flex h-11 w-11 items-center justify-center rounded-xl border text-sm font-bold shadow-sm transition ${
+                                      vendido
+                                        ? "cursor-not-allowed border-stone-300 bg-stone-200 text-stone-500"
+                                        : enVenta || pasajeroEnViaje
+                                          ? "cursor-not-allowed border-amber-400 bg-amber-100 text-amber-900"
+                                          : "border-stone-300 bg-white text-stone-800 hover:border-red-600 hover:bg-red-50"
+                                    }`}
+                                    aria-label={`Piso ${activeFloorMap.floor}, asiento ${asiento}${tarifa ? `, servicio ${tarifa.nombre}, ${tarifa.precio.toLocaleString("es-BO", { style: "currency", currency: "BOB" })}` : ""}${vendido ? " vendido" : enVenta ? " seleccionado" : pasajeroEnViaje ? " no disponible, el pasajero ya tiene un asiento en esta salida" : " disponible"}`}
+                                    title={
+                                      tarifa
+                                        ? `${tarifa.nombre} · ${tarifa.precio.toLocaleString("es-BO", { style: "currency", currency: "BOB" })}`
+                                        : `Asiento ${asiento}`
+                                    }
+                                  >
+                                    {asiento}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        </div>
+                      </section>
+                    )}
                     <div className="mt-4 flex flex-wrap gap-4 text-xs text-stone-600">
                       <span className="flex items-center gap-2">
                         <i className="h-3 w-3 rounded border border-stone-300 bg-white" />
@@ -711,11 +926,14 @@ export default function NuevaFacturaVentaPage() {
                       </span>
                       <span className="flex items-center gap-2">
                         <i className="h-3 w-3 rounded border border-amber-400 bg-amber-100" />
-                        En esta venta
+                        En esta venta / pasajero ya asignado
                       </span>
                       <span className="flex items-center gap-2">
                         <i className="h-3 w-3 rounded border border-stone-300 bg-stone-200" />
                         Vendido
+                      </span>
+                      <span className="text-stone-500">
+                        Distribución referencial 2 + 2; puede variar según la unidad.
                       </span>
                     </div>
                   </div>
@@ -734,7 +952,7 @@ export default function NuevaFacturaVentaPage() {
                           className="flex items-center justify-between rounded-lg bg-red-50 px-3 py-2"
                         >
                           <span className="font-medium text-stone-800">
-                            Asiento {item.asiento}
+                            Asiento {item.asiento} · {item.servicioNombre}
                           </span>
                           <span className="text-stone-600">
                             {item.precioUnitario.toLocaleString("es-BO", {
@@ -762,9 +980,7 @@ export default function NuevaFacturaVentaPage() {
             <thead className="bg-[#faf9f7] text-[#78716c]">
               <tr>
                 <th className="p-2 text-left">Ruta y asiento</th>
-                <th className="p-2 text-right">Base</th>
-                <th className="p-2 text-right">Chofer</th>
-                <th className="p-2 text-right">Total</th>
+                <th className="p-2 text-right">Precio (IVA incluido)</th>
                 <th></th>
               </tr>
             </thead>
@@ -772,18 +988,6 @@ export default function NuevaFacturaVentaPage() {
               {items.map((i, idx) => (
                 <tr key={idx} className="border-t border-[#e7e5e4]">
                   <td className="p-2">{i.descripcion}</td>
-                  <td className="p-2 text-right">
-                    {i.base.toLocaleString("es-BO", {
-                      style: "currency",
-                      currency: "BOB",
-                    })}
-                  </td>
-                  <td className="p-2 text-right text-green-800">
-                    {i.comisionChofer.toLocaleString("es-BO", {
-                      style: "currency",
-                      currency: "BOB",
-                    })}
-                  </td>
                   <td className="p-2 text-right text-stone-900 font-semibold">
                     {i.subtotal.toLocaleString("es-BO", {
                       style: "currency",
@@ -805,7 +1009,7 @@ export default function NuevaFacturaVentaPage() {
               {items.length === 0 && (
                 <tr>
                   <td
-                    colSpan={5}
+                    colSpan={3}
                     className="text-center py-4 text-stone-600 italic"
                   >
                     No hay ítems agregados.
@@ -819,7 +1023,7 @@ export default function NuevaFacturaVentaPage() {
         {/* TOTALES */}
         <div className="bg-[#f5f5f4] rounded-xl border border-[#e7e5e4] p-4 space-y-1 text-sm">
           <div className="flex justify-between">
-            <span>Subtotal:</span>
+            <span>Precio de pasajes (IVA incluido):</span>
             <span>
               {subtotal.toLocaleString("es-BO", {
                 style: "currency",
@@ -828,7 +1032,7 @@ export default function NuevaFacturaVentaPage() {
             </span>
           </div>
           <div className="flex justify-between text-stone-600">
-            <span>IVA (13%):</span>
+            <span>IVA incluido (13%):</span>
             <span>
               {iva.toLocaleString("es-BO", {
                 style: "currency",
@@ -837,7 +1041,7 @@ export default function NuevaFacturaVentaPage() {
             </span>
           </div>
           <div className="flex justify-between text-lg font-semibold text-stone-800 pt-1">
-            <span>Total:</span>
+            <span>Total a cobrar:</span>
             <span>
               {total.toLocaleString("es-BO", {
                 style: "currency",
@@ -846,6 +1050,9 @@ export default function NuevaFacturaVentaPage() {
             </span>
           </div>
         </div>
+        <p className="text-xs leading-5 text-stone-500">
+          El precio configurado ya es final: no se suma la comisión del chofer ni el IVA por encima. Este sistema registra comprobantes internos; no emite facturas fiscales del SIAT.
+        </p>
 
         {/* GUARDAR */}
         <div className="flex justify-end pt-4">

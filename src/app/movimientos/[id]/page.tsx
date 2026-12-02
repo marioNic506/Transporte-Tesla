@@ -79,7 +79,7 @@ export default function MovimientoDetallePage() {
               onChange={(e) => setRepuestoSeleccionado(e.target.value)}
             >
               <option value="">-- Seleccionar repuesto --</option>
-              {repuestosEnDeposito.map((r: any) => (
+              {repuestosEnDeposito.map((r) => (
                 <option key={r._id} value={r._id}>
                   {r.repuesto?.codigo} - {r.repuesto?.nombre} (Stock:{" "}
                   {r.stock_actual})
@@ -135,7 +135,7 @@ export default function MovimientoDetallePage() {
               </tr>
             </thead>
             <tbody>
-              {detalles.map((d: any) => (
+              {detalles.map((d) => (
                 // Fila de la tabla con hover
                 <tr key={d._id} className="hover:bg-[#fef2f2]">
                   <td className="p-3 border-b border-[#e7e5e4]">

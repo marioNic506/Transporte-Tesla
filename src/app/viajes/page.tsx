@@ -1,7 +1,7 @@
 "use client";
 import React, { useState } from "react";
 import Link from "next/link";
-import { useQuery, useMutation } from "convex/react";
+import { usePaginatedQuery, useQuery, useMutation } from "convex/react";
 import { api } from "@convex/_generated/api";
 import {
   Search,
@@ -18,6 +18,9 @@ import {
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import type { Id } from "@convex/_generated/dataModel";
+import { confirmDialog } from "@/components/ui/confirm-dialog";
+import { Skeleton } from "@/components/ui/skeleton";
+import { ExportCsvButton } from "@/components/ExportCsvButton";
 
 type ViajeLista = {
   _id: Id<"viajes">;
@@ -30,12 +33,26 @@ type ViajeLista = {
   fecha?: string;
   horaSalida?: string;
   precioPasaje?: number;
+  tarifasServicio?: {
+    nombre: string;
+    asientoDesde: number;
+    asientoHasta: number;
+    precio: number;
+  }[];
   estado: string;
 };
 
 export default function ViajesPage() {
-  const data = useQuery(api.viajes.listarConNombres) ?? [];
-  const stats = useQuery(api.viajes.estadisticas);
+  const {
+    results: data,
+    status: estadoDatos,
+    loadMore,
+  } = usePaginatedQuery(
+    api.viajes.listarConNombresPaginado,
+    {},
+    { initialNumItems: 50 },
+  );
+  const stats = useQuery(api.viajes.estadisticasResumen);
   const user = useQuery(api.authz.currentUser);
   const actualizar = useMutation(api.viajes.actualizar);
   const archivar = useMutation(api.viajes.archivar);
@@ -65,7 +82,7 @@ export default function ViajesPage() {
       estado === "FINALIZADO"
         ? "¿Finalizar este viaje? Se guardará una copia histórica del viaje, los pasajeros y las facturas."
         : "¿Cancelar este viaje? Los pasajes y facturas vendidos se conservarán; el sistema no procesa reembolsos automáticamente.";
-    if (!window.confirm(mensaje)) return;
+    if (!await confirmDialog(mensaje)) return;
 
     setError("");
     try {
@@ -82,7 +99,7 @@ export default function ViajesPage() {
 
   const archivarViaje = async (id: Id<"viajes">) => {
     if (
-      !window.confirm(
+      !await confirmDialog(
         "¿Archivar este viaje? Se ocultará del listado principal, pero el historial, los pasajes y las facturas se conservarán."
       )
     ) {
@@ -122,6 +139,10 @@ export default function ViajesPage() {
       filtrar(viaje)
   );
 
+  if (estadoDatos === "LoadingFirstPage") {
+    return <main className="space-y-4 p-3 sm:p-6"><Skeleton className="h-10 w-48" /><Skeleton className="h-72 rounded-2xl" /></main>;
+  }
+
   return (
     <div className="min-h-screen bg-[#faf9f7] p-8 text-stone-800">
       {/* Header */}
@@ -134,6 +155,20 @@ export default function ViajesPage() {
         </div>
 
         <div className="flex items-center gap-3">
+          <ExportCsvButton
+            filename={`viajes-${new Date().toISOString().slice(0, 10)}.csv`}
+            headers={["Pasajero / asignación", "Chofer", "Vehículo", "Origen", "Destino", "Fecha", "Hora de salida", "Estado"]}
+            rows={viajesVisibles.map((viaje) => [
+              viaje.clienteNombre,
+              viaje.choferNombre,
+              viaje.vehiculoNombre,
+              viaje.origen,
+              viaje.destino,
+              viaje.fecha,
+              viaje.horaSalida,
+              viaje.estado,
+            ])}
+          />
           <div className="relative">
             <Search className="absolute left-3 top-2.5 text-stone-400" size={20} />
             <input
@@ -158,12 +193,19 @@ export default function ViajesPage() {
 
       {/* KPIs */}
       {stats && (
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-6 mb-10">
-          <KpiCard icon={Truck} color="#c62828" label="Total de viajes" value={stats.total} />
-          <KpiCard color="#78716c" label="Finalizados" value={stats.finalizados} />
-          <KpiCard color="#b45309" label="En curso" value={stats.enCurso} />
-          <KpiCard color="#c62828" label="Pendientes" value={stats.pendientes} />
-        </div>
+        <>
+          <div className="grid grid-cols-1 md:grid-cols-4 gap-6 mb-3">
+            <KpiCard icon={Truck} color="#c62828" label="Total de viajes" value={stats.total} />
+            <KpiCard color="#78716c" label="Finalizados" value={stats.finalizados} />
+            <KpiCard color="#b45309" label="En curso" value={stats.enCurso} />
+            <KpiCard color="#c62828" label="Pendientes" value={stats.pendientes} />
+          </div>
+          {stats.truncado && (
+            <p className="mb-8 text-xs text-stone-500">
+              Resumen de los 500 viajes más recientes.
+            </p>
+          )}
+        </>
       )}
 
       {/* Tabla */}
@@ -197,7 +239,7 @@ export default function ViajesPage() {
                 <th className="p-3 font-medium">Origen</th>
                 <th className="p-3 font-medium">Destino</th>
                 <th className="p-3 font-medium">Fecha y hora</th>
-                <th className="p-3 font-medium">Precio por pasaje</th>
+                <th className="p-3 font-medium">Tarifas por servicio (IVA incluido)</th>
                 <th className="p-3 font-medium">Estado</th>
                 <th className="p-3 font-medium text-center">Acciones</th>
               </tr>
@@ -233,12 +275,28 @@ export default function ViajesPage() {
                     {v.horaSalida ? ` · ${v.horaSalida}` : ""}
                   </td>
                   <td className="p-3 text-stone-700">
-                    {typeof v.precioPasaje === "number"
-                      ? v.precioPasaje.toLocaleString("es-BO", {
-                          style: "currency",
-                          currency: "BOB",
-                        })
-                      : "Pendiente de configurar"}
+                    {v.tarifasServicio?.length ? (
+                      <div className="space-y-1">
+                        {v.tarifasServicio.map((tarifa) => (
+                          <p key={`${tarifa.nombre}-${tarifa.asientoDesde}`} className="text-xs">
+                            {tarifa.nombre} ({tarifa.asientoDesde}–{tarifa.asientoHasta}):{" "}
+                            {tarifa.precio > 0
+                              ? tarifa.precio.toLocaleString("es-BO", {
+                                  style: "currency",
+                                  currency: "BOB",
+                                })
+                              : "Pendiente"}
+                          </p>
+                        ))}
+                      </div>
+                    ) : typeof v.precioPasaje === "number" ? (
+                      `Desde ${v.precioPasaje.toLocaleString("es-BO", {
+                        style: "currency",
+                        currency: "BOB",
+                      })}`
+                    ) : (
+                      "Pendiente de configurar"
+                    )}
                   </td>
                   <td className="p-3">
                     <EstadoPill estado={v.estado} />
@@ -334,6 +392,15 @@ export default function ViajesPage() {
             </tbody>
           </table>
         </div>
+        {estadoDatos === "CanLoadMore" && (
+          <button
+            type="button"
+            onClick={() => loadMore(50)}
+            className="mt-4 rounded-lg border border-stone-300 px-4 py-2 text-sm font-semibold text-stone-700 hover:bg-stone-50"
+          >
+            Cargar más viajes
+          </button>
+        )}
       </div>
     </div>
   );

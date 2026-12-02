@@ -69,7 +69,7 @@ export default function PagoDetallePage() {
           </thead>
           <tbody>
             {pago.facturas && pago.facturas.length > 0 ? (
-              pago.facturas.map((f: any) => (
+              pago.facturas.map((f) => (
                 <tr
                   key={f._id}
                   className="border-t border-[#e7e5e4] hover:bg-[#e7e5e4] transition"
@@ -77,7 +77,7 @@ export default function PagoDetallePage() {
                   <td className="p-3">
                     {f.letra}-{f.sucursal}-{f.numero}
                   </td>
-                  <td className="p-3">{f.proveedorNombre ?? "—"}</td>
+                  <td className="p-3">{pago.proveedorNombre ?? "—"}</td>
                   <td className="p-3">
                     {new Date(f.fecha).toLocaleDateString("es-BO")}
                   </td>

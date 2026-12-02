@@ -16,15 +16,18 @@ import Link from "next/link";
 import Image from "next/image";
 import type { Id } from "../../../convex/_generated/dataModel";
 import type { LucideIcon } from "lucide-react";
+import { confirmDialog } from "@/components/ui/confirm-dialog";
+import { Skeleton } from "@/components/ui/skeleton";
+import { ExportCsvButton } from "@/components/ExportCsvButton";
 
 export default function VehiculosPage() {
   const [busqueda, setBusqueda] = useState("");
   const [mostrarArchivados, setMostrarArchivados] = useState(false);
-  const data =
-    useQuery(api.vehiculos.buscar, {
-      q: busqueda,
-      incluirArchivados: mostrarArchivados,
-    })?.items ?? [];
+  const dataQuery = useQuery(api.vehiculos.buscar, {
+    q: busqueda,
+    incluirArchivados: mostrarArchivados,
+  });
+  const data = dataQuery?.items ?? [];
   const eliminar = useMutation(api.vehiculos.eliminar);
   const restaurar = useMutation(api.vehiculos.restaurar);
   const [error, setError] = useState("");
@@ -38,9 +41,13 @@ export default function VehiculosPage() {
     fuera: 0,
   };
 
+  if (dataQuery === undefined) {
+    return <main className="space-y-4 p-3 sm:p-6"><Skeleton className="h-10 w-48" /><Skeleton className="h-72 rounded-2xl" /></main>;
+  }
+
   async function handleEliminar(id: Id<"vehiculos">, nombre: string) {
     if (
-      !window.confirm(
+      !await confirmDialog(
         `¿Retirar ${nombre}? Si tiene registros asociados, se archivará y marcará FUERA_SERVICIO para conservar el historial.`
       )
     ) {
@@ -132,6 +139,19 @@ export default function VehiculosPage() {
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-xl font-bold text-[#292524]">Listado de Vehículos</h2>
           <div className="flex flex-wrap items-center gap-4">
+            <ExportCsvButton
+              filename={`vehiculos-${new Date().toISOString().slice(0, 10)}.csv`}
+              headers={["Unidad", "Marca", "Placa", "Tipo", "Asientos", "Estado", "Archivado"]}
+              rows={data.map((vehiculo) => [
+                vehiculo.nombre,
+                vehiculo.marcaNombre,
+                vehiculo.patente,
+                vehiculo.tipoVehiculoNombre,
+                vehiculo.capacidad,
+                vehiculo.estado,
+                vehiculo.archivadoEn ? "Sí" : "No",
+              ])}
+            />
             <label className="inline-flex items-center gap-2 text-sm text-stone-600">
               <input
                 type="checkbox"

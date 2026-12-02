@@ -7,24 +7,14 @@ import { useState, useEffect } from "react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
+import type { Id } from "../../../../../convex/_generated/dataModel";
 
-export default function EditarDepositoPage({ params }: { params: { id: string } }) {
+export default function EditarDepositoPage({ params }: { params: { id: Id<"depositos"> } }) {
   const router = useRouter();
-const { id } = params;
   // Traer depósito específico
-  const deposito = useQuery(api.depositos.obtener, { id: params.id as any });
+  const deposito = useQuery(api.depositos.obtener, { id: params.id });
   const actualizarDeposito = useMutation(api.depositos.actualizar);
 
-  const traspasos = useQuery(api.traspasos.listarPorDeposito, {
-  depositoId: id as any,
-});
-
-    const [filtro, setFiltro] = useState<"todos" | "pendientes" | "confirmados">("todos");
-
-const traspasosFiltrados = traspasos?.filter(t => {
-  if (filtro === "todos") return true;
-  return t.estado === filtro;
-});
   // Estado local
   const [form, setForm] = useState({
     nombre: "",
@@ -53,7 +43,7 @@ const traspasosFiltrados = traspasos?.filter(t => {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     await actualizarDeposito({
-      id: params.id as any,
+      id: params.id,
       nombre: form.nombre,
       provincia: form.provincia,
       ciudad: form.ciudad,
@@ -81,7 +71,7 @@ const traspasosFiltrados = traspasos?.filter(t => {
             />
             <Input
               className="text-zinc-300"
-              placeholder="Provincia"
+              placeholder="Departamento"
               value={form.provincia}
               onChange={(e) => setForm({ ...form, provincia: e.target.value })}
               required
@@ -102,7 +92,7 @@ const traspasosFiltrados = traspasos?.filter(t => {
             />
             <Input
               className="text-zinc-300"
-              placeholder="Código Postal"
+              placeholder="Zona / código postal"
               value={form.codigoPostal}
               onChange={(e) => setForm({ ...form, codigoPostal: e.target.value })}
               required

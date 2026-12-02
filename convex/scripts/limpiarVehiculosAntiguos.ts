@@ -1,6 +1,7 @@
 // convex/scripts/limpiarVehiculosAntiguos.ts
 import { internalMutation } from "../_generated/server";
 import type { MutationCtx } from "../_generated/server";
+import type { Doc } from "../_generated/dataModel";
 
 /**
  * 🧹 Limpia los campos antiguos `slug` y `tipo` en la colección "vehiculos".
@@ -12,9 +13,12 @@ export const limpiarVehiculosAntiguos = internalMutation({
     let modificados = 0;
 
     for (const v of vehiculos) {
-      // @ts-ignore — el campo no existe en el schema actual
-      if (v.slug !== undefined || v.tipo !== undefined) {
-        const { slug, tipo, ...resto } = v as any;
+      const legacyVehicle = v as Doc<"vehiculos"> & {
+        slug?: string;
+        tipo?: string;
+      };
+      const { slug, tipo, ...resto } = legacyVehicle;
+      if (slug !== undefined || tipo !== undefined) {
         await ctx.db.replace(v._id, resto);
         modificados++;
         console.log(`🧹 Limpieza aplicada a: ${v.nombre}`);

@@ -59,8 +59,8 @@ export default function NuevoContratoServicioPage() {
       });
 
       router.push("/contratos-servicios");
-    } catch (err: any) {
-      setError(err.message || "Error al guardar el contrato.");
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "Error al guardar el contrato.");
     } finally {
       setLoading(false);
     }
@@ -101,7 +101,7 @@ export default function NuevoContratoServicioPage() {
               className="w-full px-4 py-2 rounded-lg border border-[#d6d3d1] bg-[#faf9f7] text-[#292524] focus:ring-2 focus:ring-[#c62828]"
             >
               <option value="">Seleccionar cliente</option>
-              {clientes.map((c: any) => (
+              {clientes.map((c) => (
                 <option key={c._id} value={c._id}>
                   {c.alias && c.alias.trim() !== ""
                     ? `${c.alias} (${c.razonSocial})`

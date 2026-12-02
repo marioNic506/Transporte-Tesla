@@ -7,12 +7,13 @@ import { useState, useEffect } from "react";
 import { ArrowLeft, Save, Trash2 } from "lucide-react";
 import Link from "next/link";
 import type { Id } from "../../../../convex/_generated/dataModel";
+import { confirmDialog } from "@/components/ui/confirm-dialog";
 
 export default function EditContratoPage() {
-  const { id } = useParams<{ id: string }>();
+  const { id } = useParams<{ id: Id<"contratos_servicios"> }>();
   const router = useRouter();
 
-  const contrato = useQuery(api.contratos_servicios.obtener, { id: id as any });
+  const contrato = useQuery(api.contratos_servicios.obtener, { id: id });
   const actualizar = useMutation(api.contratos_servicios.actualizar);
   const eliminar = useMutation(api.contratos_servicios.eliminar);
   const clientes = useQuery(api.clientes_ventas.listar, {}) ?? [];
@@ -26,7 +27,16 @@ export default function EditContratoPage() {
     "Gestión de residuos",
   ];
 
-  const [data, setData] = useState<any>(null);
+  type ContractForm = {
+    estado: string;
+    tipo: string;
+    clienteId: Id<"clientes_ventas">;
+    fechaInicio: string;
+    fechaFin?: string;
+    tarifaBase: number;
+    notas?: string;
+  };
+  const [data, setData] = useState<ContractForm | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
@@ -34,18 +44,23 @@ export default function EditContratoPage() {
     if (contrato) setData(contrato);
   }, [contrato]);
 
-  const handleChange = (key: string, value: any) => {
-    setData({ ...data, [key]: value });
+  const handleChange = (key: string, value: string) => {
+    setData((current) => (current ? { ...current, [key]: value } : current));
   };
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!data) return;
     setLoading(true);
     try {
-      await actualizar({ id: id as any, ...data });
+      await actualizar({ id: id, ...data });
       router.push("/contratos-servicios");
-    } catch (err: any) {
-      setError(err.message);
+    } catch (err: unknown) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "No se pudo actualizar el contrato."
+      );
     } finally {
       setLoading(false);
     }
@@ -86,7 +101,7 @@ export default function EditContratoPage() {
               onChange={(e) => handleChange("clienteId", e.target.value)}
               className="w-full px-4 py-2 rounded-lg border border-[#d6d3d1] bg-[#ffffff] text-stone-800 focus:outline-none focus:ring-2 focus:ring-[#c62828]"
             >
-              {clientes.map((c: any) => (
+              {clientes.map((c) => (
                 <option key={c._id} value={c._id}>
                   {c.alias && c.alias.trim() !== ""
                     ? `${c.alias} (${c.razonSocial})`
@@ -166,9 +181,9 @@ export default function EditContratoPage() {
               type="button"
               onClick={async () => {
                 if (
-                  confirm("¿Seguro que deseas eliminar este contrato?")
+                  await confirmDialog("¿Seguro que deseas eliminar este contrato?")
                 ) {
-                  await eliminar({ id: id as any });
+                  await eliminar({ id: id });
                   router.push("/contratos-servicios");
                 }
               }}

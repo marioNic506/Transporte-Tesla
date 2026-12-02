@@ -6,16 +6,6 @@ import { adminMutation as mutation, adminQuery as query } from "./authz";
  * Helpers
  * =======================*/
 const red = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
-const normAlic = (x?: number): 0 | 10.5 | 21 =>
-  x === 21 ? 21 : x === 10.5 ? 10.5 : 0;
-
-/** vencimiento = fecha + N meses (clamp fin de mes) */
-function addMonthsClamp(dateIso: string, months = 1) {
-  const d = new Date(dateIso);
-  d.setMonth(d.getMonth() + months);
-  return d.toISOString();
-}
-
 /** Totales OC (sin IVA) */
 function calcularTotales(items: Array<{
   cantidadPedida: number;
@@ -288,7 +278,6 @@ export const cambiarEstado = mutation({
     if (items.length === 0) return;
 
     const red = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
-    const normAlic = (x?: number) => (x === 21 ? 21 : x === 10.5 ? 10.5 : 0) as 0 | 10.5 | 21;
     const addMonths = (iso: string, m = 1) => {
       const d = new Date(iso);
       d.setMonth(d.getMonth() + m);
@@ -324,7 +313,7 @@ export const cambiarEstado = mutation({
     const facId = await ctx.db.insert("facturas_prov", {
       ocId: id,
       proveedorId: oc.proveedorId,
-      proveedorNombre: (prov as any)?.nombre ?? "",
+      proveedorNombre: (prov)?.nombre ?? "",
       numeroProveedor: `AUTO-${new Date().getFullYear()}-${String(ahora).slice(-6)}`,
       fechaEmision: emisionISO,
       fechaVencimiento: vencISO,

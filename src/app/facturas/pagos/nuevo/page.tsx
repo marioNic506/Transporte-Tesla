@@ -3,35 +3,26 @@
 import { useRouter } from "next/navigation";
 import { useQuery, useMutation } from "convex/react";
 import { api } from "../../../../../convex/_generated/api";
-import type { Doc } from "../../../../../convex/_generated/dataModel";
-import { useState, useMemo } from "react";
+import { useState, useMemo, useCallback } from "react";
+import type { Id } from "../../../../../convex/_generated/dataModel";
+import toast from "react-hot-toast";
 
 // 🔹 Tipos
 type Medio = "TRANSFERENCIA" | "EFECTIVO" | "CHEQUE" | "TARJETA" | "OTRO";
 
-type ComboComponent = {
-  medio: Medio;
-  porcentaje?: number;
-  montoFijo?: number;
-};
-
-type Combo = {
-  _id: string;
-  nombre: string;
-  componentes: ComboComponent[];
-};
-
 export default function NuevoPagoPage() {
   const router = useRouter();
-  const proveedores = useQuery(api.proveedores.listar, { soloActivos: true }) ?? [];
-  const comprobantes = useQuery(api.comprobantes_prov.listar, {}) ?? [];
+  const proveedoresQuery = useQuery(api.proveedores.listar, { soloActivos: true });
+  const proveedores = useMemo(() => proveedoresQuery ?? [], [proveedoresQuery]);
+  const comprobantesQuery = useQuery(api.comprobantes_prov.listar, {});
+  const comprobantes = useMemo(() => comprobantesQuery ?? [], [comprobantesQuery]);
   const combos = useQuery(api.combos_pago.listar) ?? []; // ✅ combos dinámicos desde Convex
   const registrarPagoMultiple = useMutation(api.comprobantes_prov.registrarPagoMultiple);
 
   const [proveedorId, setProveedorId] = useState<string>("");
   const [searchProveedor, setSearchProveedor] = useState<string>("");
   const [focusProveedor, setFocusProveedor] = useState(false);
-  const [facturasSel, setFacturasSel] = useState<string[]>([]);
+  const [facturasSel, setFacturasSel] = useState<Id<"comprobantes_prov">[]>([]);
   const [pagos, setPagos] = useState<
     { medio: Medio; importe: number; notas?: string; referencia?: string }[]
   >([{ medio: "EFECTIVO", importe: 0 }]);
@@ -46,16 +37,17 @@ export default function NuevoPagoPage() {
   // 🔹 Facturas pendientes del proveedor
   const pendientes = useMemo(() => {
     return comprobantes.filter(
-      (c: any) =>
+      (c) =>
         String(c.proveedorId) === proveedorId &&
         (c.estado === "PENDIENTE" || c.estado === "PARCIAL")
     );
   }, [proveedorId, comprobantes]);
+  type FacturaPendiente = (typeof pendientes)[number];
 
   // 🔹 Total seleccionado
   const totalSeleccionado = useMemo(() => {
     return pendientes
-      .filter((c: any) => facturasSel.includes(String(c._id)))
+      .filter((c) => facturasSel.includes(c._id))
       .reduce((a, c) => a + (c.saldo ?? 0), 0);
   }, [facturasSel, pendientes]);
 
@@ -66,8 +58,15 @@ export default function NuevoPagoPage() {
   );
 
   // 🔹 Distribución de pagos
-  function calcularDistribucion(facturas: any[], totalDisponible: number) {
-    const resultado: { factura: any; aplicado: number; saldoFinal: number }[] = [];
+  const calcularDistribucion = useCallback((
+    facturas: FacturaPendiente[],
+    totalDisponible: number
+  ) => {
+    const resultado: {
+      factura: FacturaPendiente;
+      aplicado: number;
+      saldoFinal: number;
+    }[] = [];
     for (const f of facturas) {
       if (totalDisponible <= 0) {
         resultado.push({ factura: f, aplicado: 0, saldoFinal: f.saldo });
@@ -82,30 +81,30 @@ export default function NuevoPagoPage() {
       totalDisponible -= aplicar;
     }
     return resultado;
-  }
+  }, []);
 
   const distribucion = useMemo(() => {
-    const seleccionadas = pendientes.filter((f: any) =>
-      facturasSel.includes(String(f._id))
+    const seleccionadas = pendientes.filter((f) =>
+      facturasSel.includes(f._id)
     );
     return calcularDistribucion(seleccionadas, totalPagos);
-  }, [pendientes, facturasSel, totalPagos]);
+  }, [pendientes, facturasSel, totalPagos, calcularDistribucion]);
 
   // 🔹 Confirmar pago
   async function confirmarPago() {
     if (!proveedorId || facturasSel.length === 0) {
-      alert("Seleccioná proveedor y al menos una factura.");
+      toast.error("Seleccioná proveedor y al menos una factura.");
       return;
     }
 
     if (totalPagos <= 0) {
-      alert("Ingresá un importe válido en los métodos de pago.");
+      toast.error("Ingresá un importe válido en los métodos de pago.");
       return;
     }
 
     const diferencia = totalPagos - totalSeleccionado;
     if (diferencia > 1) {
-      alert(
+      toast.error(
         `El total de los métodos de pago supera el total de facturas seleccionadas.\n\n` +
           `Total facturas: ${totalSeleccionado.toLocaleString("es-BO", {
             style: "currency",
@@ -121,13 +120,13 @@ export default function NuevoPagoPage() {
 
     for (const p of pagos) {
       if (p.medio === "TRANSFERENCIA" && !p.referencia) {
-        alert("Falta número de referencia en una transferencia.");
+        toast.error("Falta número de referencia en una transferencia.");
         return;
       }
     }
 
     await registrarPagoMultiple({
-      facturasIds: facturasSel as any,
+      facturasIds: facturasSel,
       pagos,
     });
 
@@ -190,17 +189,17 @@ export default function NuevoPagoPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-[#e7e5e4]">
-              {pendientes.map((f: any) => (
+              {pendientes.map((f) => (
                 <tr key={f._id} className="hover:bg-[#fef2f2]">
                   <td className="p-3 text-center">
                     <input
                       type="checkbox"
-                      checked={facturasSel.includes(String(f._id))}
+                      checked={facturasSel.includes(f._id)}
                       onChange={(e) =>
                         setFacturasSel((sel) =>
                           e.target.checked
-                            ? [...sel, String(f._id)]
-                            : sel.filter((id) => id !== String(f._id))
+                            ? [...sel, f._id]
+                            : sel.filter((id) => id !== f._id)
                         )
                       }
                     />

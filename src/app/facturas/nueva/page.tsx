@@ -26,7 +26,8 @@ export default function NuevaFacturaPage() {
   const router = useRouter();
 
   // queries
-  const proveedores = useQuery(api.proveedores.listar, { soloActivos: true }) ?? [];
+  const proveedoresQuery = useQuery(api.proveedores.listar, { soloActivos: true });
+  const proveedores = useMemo(() => proveedoresQuery ?? [], [proveedoresQuery]);
   const tiposComprobantes = useQuery(api.tipos_comprobante.listar, {}) ?? [];
   const repuestos = useQuery(api.repuestos.listar, {}) ?? [];
 
@@ -34,10 +35,10 @@ export default function NuevaFacturaPage() {
   const crearComprobante = useMutation(api.comprobantes_prov.crear);
 
   // estado encabezado
-  const [proveedorId, setProveedorId] = useState<string>("");
+  const [proveedorId, setProveedorId] = useState<Id<"proveedores"> | "">("");
   const [cuit, setCuit] = useState("");
 
-  const [tipoComprobanteId, setTipoComprobanteId] = useState<string>("");
+  const [tipoComprobanteId, setTipoComprobanteId] = useState<Id<"tipos_comprobante"> | "">("");
   const [tipoFactura, setTipoFactura] = useState("A");
   const [sucursal, setSucursal] = useState("");
   const [numero, setNumero] = useState("00000001");
@@ -100,24 +101,24 @@ export default function NuevaFacturaPage() {
     try {
       setSaving(true);
       await crearComprobante({
-        proveedorId: proveedorId as any,
+        proveedorId: proveedorId,
         proveedorCuit: cuit,
-        tipoComprobanteId: tipoComprobanteId as any,
+        tipoComprobanteId: tipoComprobanteId,
         letra: tipoFactura,
         sucursal,
         numero,
         fecha,
         hora,
         items: items.map((it) => ({
-          repuestoId: it.repuestoId as any,
+          repuestoId: it.repuestoId as Id<"repuestos">,
           cantidad: it.cantidad,
           precioUnitario: it.precio,
         })),
       });
 
       router.push("/facturas");
-    } catch (e: any) {
-      setErr(e?.message ?? "No se pudo guardar el comprobante");
+    } catch (e: unknown) {
+      setErr(e instanceof Error ? e.message : "No se pudo guardar el comprobante");
     } finally {
       setSaving(false);
     }
@@ -140,7 +141,9 @@ export default function NuevaFacturaPage() {
           <select
             className="pl-3 pr-4 py-2 rounded-lg border border-[#d6d3d1] bg-[#ffffff] text-stone-800 placeholder-stone-500 focus:outline-none focus:ring-2 focus:ring-[#c62828]"
             value={proveedorId}
-            onChange={(e) => setProveedorId(e.target.value)}
+            onChange={(e) =>
+              setProveedorId(e.target.value as Id<"proveedores"> | "")
+            }
           >
             <option value="">Seleccione proveedor…</option>
             {proveedores.map((p: Doc<"proveedores">) => (
@@ -160,7 +163,9 @@ export default function NuevaFacturaPage() {
           <select
             className="pl-3 pr-4 py-2 rounded-lg border border-[#d6d3d1] bg-[#ffffff] text-stone-800 focus:outline-none focus:ring-2 focus:ring-[#c62828]"
             value={tipoComprobanteId}
-            onChange={(e) => setTipoComprobanteId(e.target.value)}
+            onChange={(e) =>
+              setTipoComprobanteId(e.target.value as Id<"tipos_comprobante"> | "")
+            }
           >
             <option value="">Seleccione tipo…</option>
             {tiposComprobantes.map((t: Doc<"tipos_comprobante">) => (
@@ -259,8 +264,10 @@ export default function NuevaFacturaPage() {
                       className="pl-3 pr-4 py-1.5 rounded-lg border border-[#d6d3d1] bg-[#ffffff] text-stone-800 focus:outline-none focus:ring-2 focus:ring-[#c62828]"
                       value={String(it.repuestoId ?? "")}
                       onChange={(e) => {
-                        const val = e.target.value as any;
-                        updateRow(i, { repuestoId: val });
+                        const val = e.target.value;
+                        updateRow(i, {
+                          repuestoId: val as Id<"repuestos"> | "",
+                        });
                         const r = repuestos.find((r) => String(r._id) === val);
                         if (r)
                           updateRow(i, {
@@ -270,7 +277,7 @@ export default function NuevaFacturaPage() {
                       }}
                     >
                       <option value="">Seleccione repuesto…</option>
-                      {repuestos.map((r: any) => (
+                      {repuestos.map((r) => (
                         <option key={r._id} value={String(r._id)}>
                           {r.codigo ? `${r.codigo} — ` : ""}
                           {r.nombre}

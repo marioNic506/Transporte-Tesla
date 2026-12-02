@@ -24,10 +24,10 @@ export default function NuevaOC() {
 
   // Header
   const [h, setH] = useState({
-    proveedorId: "" as any,
+    proveedorId: "" as Id<"proveedores"> | "",
     fechaOrden: new Date().toISOString(),
     fechaEsperada: "",
-    depositoEntregaId: "" as any,
+    depositoEntregaId: "" as Id<"depositos"> | "",
     moneda: "BOB" as "BOB" | "ARS" | "USD",
     tipoCambio: 1,
     condicionesPago: "",
@@ -86,29 +86,29 @@ export default function NuevaOC() {
     try {
       setSaving(true);
       await crear({
-        proveedorId: h.proveedorId as any,
+        proveedorId: h.proveedorId,
         fechaOrden: h.fechaOrden,
         fechaEsperada: h.fechaEsperada || undefined,
-        depositoEntregaId: h.depositoEntregaId as any,
+        depositoEntregaId: h.depositoEntregaId,
         moneda: h.moneda,
         tipoCambio: Number(h.tipoCambio) || 1,
         condicionesPago: h.condicionesPago || undefined,
         notas: h.notas || undefined,
         items: items.map((it) => ({
-          repuestoId: it.repuestoId as any,
+          repuestoId: it.repuestoId as Id<"repuestos">,
           descripcion: it.descripcion || (repuestos.find(r => String(r._id) === String(it.repuestoId))?.nombre ?? ""),
           unidadMedida: "un",
           cantidadPedida: Number(it.cantidad) || 0,
           precioUnitario: Number(it.precio) || 0,
           descuentoPorc: 0,
           
-          depositoId: h.depositoEntregaId as any,
+          depositoId: h.depositoEntregaId as Id<"depositos">,
         })),
       });
 
       router.push("/ordenes-compra");
-    } catch (e: any) {
-      setErr(e?.message ?? "No se pudo guardar la OC");
+    } catch (e: unknown) {
+      setErr(e instanceof Error ? e.message : "No se pudo guardar la OC");
     } finally {
       setSaving(false);
     }
@@ -128,10 +128,10 @@ export default function NuevaOC() {
           <select
             className="w-full bg-[#ffffff] border border-[#d6d3d1] rounded p-2 focus:outline-none focus:ring-2 focus:ring-[#c62828]"
             value={h.proveedorId ?? ""}
-            onChange={(e) => setH(s => ({ ...s, proveedorId: e.target.value as any }))}
+            onChange={(e) => setH(s => ({ ...s, proveedorId: e.target.value as Id<"proveedores"> | "" }))}
           >
             <option value="">Seleccionar un proveedor</option>
-            {proveedores.map((p: any) => (
+            {proveedores.map((p) => (
               <option key={p._id} value={p._id}>{p.nombre} {p.cuit ? `— NIT ${p.cuit}` : ""}</option>
             ))}
           </select>
@@ -143,10 +143,10 @@ export default function NuevaOC() {
           <select
             className="w-full bg-[#ffffff] border border-[#d6d3d1] rounded p-2 focus:outline-none focus:ring-2 focus:ring-[#c62828]"
             value={h.depositoEntregaId ?? ""}
-            onChange={(e) => setH(s => ({ ...s, depositoEntregaId: e.target.value as any }))}
+            onChange={(e) => setH(s => ({ ...s, depositoEntregaId: e.target.value as Id<"depositos"> | "" }))}
           >
             <option value="">Seleccionar depósito</option>
-            {depositos.map((d: any) => (
+            {depositos.map((d) => (
               <option key={d._id} value={d._id}>{d.nombre}</option>
             ))}
           </select>
@@ -183,7 +183,7 @@ export default function NuevaOC() {
             <select
               className="w-full bg-[#ffffff] border border-[#d6d3d1] rounded p-2 focus:outline-none focus:ring-2 focus:ring-[#c62828]"
               value={h.moneda}
-              onChange={(e) => setH(s => ({ ...s, moneda: e.target.value as any }))}
+              onChange={(e) => setH(s => ({ ...s, moneda: e.target.value as "BOB" | "ARS" | "USD" }))}
             >
               <option value="BOB">BOB (bolivianos)</option>
               <option value="ARS">ARS (histórico)</option>
@@ -266,8 +266,8 @@ export default function NuevaOC() {
                       className="w-full bg-neutral-900 border border-neutral-800 rounded p-1"
                       value={String(it.repuestoId ?? "")}
                       onChange={(e) => {
-                        const val = e.target.value as any;
-                        updateRow(i, { repuestoId: val });
+                        const val = e.target.value;
+                        updateRow(i, { repuestoId: val as Id<"repuestos"> | "" });
                         const r = repuestos.find(r => String(r._id) === String(val));
                         if (r && !it.descripcion) {
                           updateRow(i, { descripcion: r.nombre, precio: r.precioUnitario ?? 0 });
@@ -275,7 +275,7 @@ export default function NuevaOC() {
                       }}
                     >
                       <option value="">Elegí un repuesto…</option>
-                      {repuestos.map((r: any) => (
+                      {repuestos.map((r) => (
                         <option key={r._id} value={r._id}>
                           {r.codigo ? `${r.codigo} — ` : ""}{r.nombre}
                         </option>

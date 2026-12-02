@@ -183,7 +183,7 @@ export const crearDesdeOC = mutation({
 export const listarDeOC = query({
   args: { ocId: v.id("ordenes_compra") },
   handler: async (ctx, { ocId }) => {
-    let facturas = (await ctx.db.query("facturas_prov").collect()).filter(f => f.ocId === ocId);
+    const facturas = (await ctx.db.query("facturas_prov").collect()).filter(f => f.ocId === ocId);
     facturas.sort((a, b) => (a.fechaEmision < b.fechaEmision ? 1 : -1));
     const sumTotal = facturas.reduce((a, f) => a + (f.total ?? 0), 0);
     const sumSaldo = facturas.reduce((a, f) => a + (f.saldo ?? 0), 0);
@@ -242,7 +242,7 @@ export const registrarPago = mutation({
     const medioDB: "TRANSFERENCIA" | "EFECTIVO" | "CHEQUE" | "TARJETA" | "OTRO" =
       a.medio === "TARJETA DE CREDITO" || a.medio === "TARJETA DE DEBITO"
         ? "TARJETA"
-        : (a.medio as any);
+        : (a.medio);
 
     const retTotal = (a.retIva ?? 0) + (a.retGanancias ?? 0) + (a.retIIBB ?? 0);
     const pagoTotal = red(a.importe + retTotal);

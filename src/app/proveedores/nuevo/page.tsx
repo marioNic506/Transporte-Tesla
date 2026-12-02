@@ -81,11 +81,11 @@ export default function ProveedoresNuevoPage() {
         activo: form.activo,
         reputacion: Number(form.reputacion) || 3,
         notas: form.notas.trim(),
-      } as any);
+      });
 
       router.push("/proveedores");
-    } catch (err: any) {
-      setError(err.message ?? "Error al crear proveedor");
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "Error al crear proveedor");
     } finally {
       setSaving(false);
     }

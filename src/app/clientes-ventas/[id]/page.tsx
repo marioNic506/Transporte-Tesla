@@ -105,7 +105,7 @@ export default function DetalleClienteVentas() {
           )}
           {cliente.codigoPostal && (
             <p>
-              <strong className="text-[#78716c] font-semibold">Código Postal:</strong>{" "}
+              <strong className="text-[#78716c] font-semibold">Zona / código postal:</strong>{" "}
               {cliente.codigoPostal}
             </p>
           )}

@@ -47,7 +47,7 @@ export default function OCList() {
             </tr>
           </thead>
           <tbody>
-            {list.map((po: any) => (
+            {list.map((po) => (
               <tr
                 key={po._id}
                 // Fila y hover ajustados

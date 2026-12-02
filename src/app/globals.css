@@ -5,6 +5,11 @@
 :root {
   --background: #faf9f7;
   --foreground: #292524;
+  --brand: #b91c1c;
+  --brand-foreground: #ffffff;
+  --brand-dark: #991b1b;
+  --brand-light: #fef2f2;
+  --brand-border: #fecaca;
   color-scheme: light;
 }
 
@@ -18,7 +23,164 @@
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--font-geist-sans), Arial, Helvetica, sans-serif;
+  overflow-x: clip;
+}
+
+.app-main {
+  background:
+    radial-gradient(ellipse at 92% 0%, rgb(198 40 40 / 4%), transparent 32rem),
+    var(--background);
+}
+
+.route-enter {
+  animation: route-enter 320ms cubic-bezier(0.2, 0.75, 0.25, 1) both;
+}
+
+.brand-emblem {
+  display: grid;
+  width: 2.85rem;
+  height: 2.85rem;
+  flex: none;
+  place-items: center;
+  border: 1px solid rgb(255 255 255 / 18%);
+  border-radius: 0.95rem;
+  color: white;
+  background: linear-gradient(145deg, #dc2626, #991b1b);
+  box-shadow:
+    0 8px 18px rgb(127 29 29 / 30%),
+    inset 0 1px 0 rgb(255 255 255 / 24%);
+  transform: perspective(500px) rotateY(-8deg) rotateX(5deg);
+  animation: brand-float 5s ease-in-out infinite;
+}
+
+.command-panel {
+  animation: command-enter 180ms cubic-bezier(0.2, 0.75, 0.25, 1) both;
+}
+
+.nav-link {
+  transform: translateZ(0);
+}
+
+.nav-link:hover {
+  transform: translateX(2px);
+}
+
+.client-welcome {
+  animation: client-welcome-in 700ms cubic-bezier(0.2, 0.75, 0.25, 1) both;
+  background-size: 180% 180%;
+}
+
+.client-welcome-orb {
+  animation: client-orb-drift 9s ease-in-out infinite alternate;
+}
+
+.client-welcome-route {
+  animation: client-route-flow 12s linear infinite;
+}
+
+.client-welcome-art {
+  animation: client-bus-float 5s ease-in-out infinite;
+}
+
+.client-welcome-copy {
+  animation: client-copy-in 850ms 100ms cubic-bezier(0.2, 0.75, 0.25, 1) both;
+}
+
+.client-section-enter {
+  animation: client-section-in 450ms cubic-bezier(0.2, 0.75, 0.25, 1) both;
+}
+
+@keyframes route-enter {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes client-welcome-in {
+  from {
+    opacity: 0;
+    background-position: 100% 50%;
+    transform: translate3d(0, 14px, 0) scale(0.99);
+  }
+  to {
+    opacity: 1;
+    background-position: 0 50%;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes client-copy-in {
+  from {
+    opacity: 0;
+    transform: translate3d(-14px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes client-section-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes client-orb-drift {
+  from {
+    transform: translate3d(-8px, 6px, 0) scale(0.94);
+  }
+  to {
+    transform: translate3d(12px, -10px, 0) scale(1.08);
+  }
+}
+
+@keyframes client-route-flow {
+  to {
+    stroke-dashoffset: -104;
+  }
+}
+
+@keyframes client-bus-float {
+  0%,
+  100% {
+    transform: translateY(0) rotate(-1deg);
+  }
+  50% {
+    transform: translateY(-8px) rotate(1deg);
+  }
+}
+
+@keyframes command-enter {
+  from {
+    opacity: 0;
+    transform: translate3d(0, -8px, 0) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes brand-float {
+  0%,
+  100% {
+    transform: perspective(500px) rotateY(-8deg) rotateX(5deg) translateY(0);
+  }
+  50% {
+    transform: perspective(500px) rotateY(4deg) rotateX(-2deg) translateY(-2px);
+  }
 }
 
 input,
@@ -44,5 +206,16 @@ textarea:focus-visible {
 
 button:disabled {
   cursor: not-allowed;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }
 

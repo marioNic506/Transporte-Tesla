@@ -1,5 +1,5 @@
 // convex/_lib.ts
-export const norm = (s: unknown) =>
+export const norm = (s: string | undefined) =>
   (s ?? "")
     .toString()
     .toLowerCase()

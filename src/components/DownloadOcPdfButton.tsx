@@ -1,12 +1,22 @@
 'use client';
 
 import { useState } from 'react';
+import { useQuery } from "convex/react";
+import type { FunctionReturnType } from "convex/server";
+import { api } from "../../convex/_generated/api";
 
-type Props = { oc: any; items: any[] };
+type OrdenCompraResult = NonNullable<
+  FunctionReturnType<typeof api.ordenesCompra.obtenerConNombres>
+>;
+type Props = {
+  oc: OrdenCompraResult["oc"] & { totalImpuestos?: number };
+  items: (OrdenCompraResult["items"][number] & { productoNombre?: string })[];
+};
 
 // 👇 CAMBIO: export nombrado (no default)
 export function DownloadOcPdfButton({ oc, items }: Props) {
   const [downloading, setDownloading] = useState(false);
+  const config = useQuery(api.configuracion.obtener, {});
 
   const money = (n: number) =>
     new Intl.NumberFormat('es-BO', {
@@ -35,7 +45,11 @@ export function DownloadOcPdfButton({ oc, items }: Props) {
       doc.setFontSize(12);
       doc.setFont('helvetica', 'normal');
 
-      doc.text('Transporte Tesla · Potosí', marginX, y);
+      doc.text(
+        `${config?.nombreComercial ?? 'Transporte Tesla'} · ${config?.ciudadBase ?? 'Potosí'}`,
+        marginX,
+        y,
+      );
       doc.text(`Fecha: ${fDate(oc?.fechaOrden)}`, 420, y);
 
       y += 18;
@@ -48,8 +62,14 @@ export function DownloadOcPdfButton({ oc, items }: Props) {
 
       y += 18;
       doc.text(`Plazo de entrega: ${fDate(oc?.fechaEsperada)}`, marginX, y);
+      if (config?.textoPie) {
+        y += 14;
+        doc.setFontSize(9);
+        doc.text(config.textoPie, marginX, y, { maxWidth: 500 });
+        doc.setFontSize(12);
+      }
 
-      const rows = (items || []).map((it: any) => {
+      const rows = (items || []).map((it) => {
         const importe =
           (it.cantidadPedida ?? 0) *
           (it.precioUnitario ?? 0) *
@@ -74,7 +94,7 @@ export function DownloadOcPdfButton({ oc, items }: Props) {
       });
 
       const afterTableY =
-        // @ts-ignore
+        // @ts-expect-error: jspdf-autotable adds this property at runtime.
         (doc.lastAutoTable?.finalY as number | undefined) ?? y + 120;
 
       autoTable(doc, {
@@ -94,7 +114,7 @@ export function DownloadOcPdfButton({ oc, items }: Props) {
       });
 
       const endBlockY =
-        // @ts-ignore
+        // @ts-expect-error: jspdf-autotable adds this property at runtime.
         (doc.lastAutoTable?.finalY as number | undefined) ?? afterTableY + 60;
 
       const lineY = endBlockY + 50;

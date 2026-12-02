@@ -9,6 +9,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Id } from "../../../../convex/_generated/dataModel";
+import toast from "react-hot-toast";
 
 export default function NuevoMovimientoPage() {
   const router = useRouter();
@@ -65,12 +66,12 @@ export default function NuevoMovimientoPage() {
     e.preventDefault();
 
     if (!form.tipoComprobanteId || !form.depositoOrigen) {
-      alert("Complete todos los campos obligatorios");
+      toast.error("Complete todos los campos obligatorios");
       return;
     }
 
     if (detalles.length === 0) {
-      alert("Debe seleccionar al menos un repuesto con cantidad");
+      toast.error("Debe seleccionar al menos un repuesto con cantidad");
       return;
     }
 
@@ -78,7 +79,7 @@ export default function NuevoMovimientoPage() {
       // === INGRESO simple ===
       const tipoMovId = getTipoMovimientoId("ingreso");
       if (!tipoMovId) {
-        alert("No se encontró tipo de movimiento ingreso");
+        toast.error("No se encontró tipo de movimiento ingreso");
         return;
       }
 
@@ -103,7 +104,7 @@ export default function NuevoMovimientoPage() {
       // === EGRESO ===
       if (form.esTraspaso) {
         if (!form.depositoDestino) {
-          alert("Debe seleccionar depósito destino");
+          toast.error("Debe seleccionar depósito destino");
           return;
         }
 
@@ -124,7 +125,7 @@ export default function NuevoMovimientoPage() {
         // Egreso simple
         const tipoMovId = getTipoMovimientoId("egreso");
         if (!tipoMovId) {
-          alert("No se encontró tipo de movimiento egreso");
+          toast.error("No se encontró tipo de movimiento egreso");
           return;
         }
 
@@ -152,7 +153,7 @@ export default function NuevoMovimientoPage() {
   // 🔹 helper para traer el ID del tipo de movimiento según ingreso/egreso
   function getTipoMovimientoId(tipo: "ingreso" | "egreso") {
     const encontrado = tiposMovimiento.find(
-      (x: any) => x.ingreso_egreso === tipo
+      (x) => x.ingreso_egreso === tipo
     );
     return encontrado?._id;
   }
@@ -175,7 +176,7 @@ export default function NuevoMovimientoPage() {
               }
             >
               <option value="">Seleccionar comprobante</option>
-              {tiposComprobante.map((tc: any) => (
+              {tiposComprobante.map((tc) => (
                 <option key={tc._id} value={tc._id}>
                   {tc.nombre}
                 </option>
@@ -194,7 +195,7 @@ export default function NuevoMovimientoPage() {
               }
             >
               <option value="">Seleccionar depósito</option>
-              {depositos.map((d: any) => (
+              {depositos.map((d) => (
                 <option key={d._id} value={d._id}>
                   {d.nombre}
                 </option>
@@ -243,8 +244,8 @@ export default function NuevoMovimientoPage() {
                 >
                   <option value="">Seleccionar depósito destino</option>
                   {depositos
-                    .filter((d: any) => d._id !== form.depositoOrigen)
-                    .map((d: any) => (
+                    .filter((d) => d._id !== form.depositoOrigen)
+                    .map((d) => (
                       <option key={d._id} value={d._id}>
                         {d.nombre}
                       </option>
@@ -285,7 +286,7 @@ export default function NuevoMovimientoPage() {
                 onChange={(e) => setRepuestoSeleccionado(e.target.value)}
               >
                 <option value="">-- Seleccionar repuesto --</option>
-                {repuestosEnDeposito.map((r: any) => (
+                {repuestosEnDeposito.map((r) => (
                   <option key={r._id} value={r._id}>
                     {r.repuesto?.codigo} - {r.repuesto?.nombre} (Stock:{" "}
                     {r.stock_actual})
@@ -321,7 +322,7 @@ export default function NuevoMovimientoPage() {
               <ul className="space-y-2 mt-4">
                 {detalles.map((d) => {
                   const rep = repuestosEnDeposito.find(
-                    (r: any) => r._id === d.repuestoId
+                    (r) => r._id === d.repuestoId
                   );
                   return (
                     <li

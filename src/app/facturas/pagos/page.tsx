@@ -3,7 +3,7 @@
 import { useQuery } from "convex/react";
 import { api } from "../../../../convex/_generated/api";
 import type { Doc } from "../../../../convex/_generated/dataModel";
-import { useState, useMemo } from "react";
+import { useState } from "react";
 import { Search } from "lucide-react";
 
 export default function PagosPage() {
@@ -54,7 +54,7 @@ export default function PagosPage() {
               .map((p) => (
                 <tr key={p._id} className="border-t border-[#e7e5e4] hover:bg-[#fef2f2] transition">
                   <td className="p-2 text-[#44403c]">{p.proveedorNombre}</td>
-                  <td className="p-2 text-[#44403c]">{(p as any).facturasNumeros ?? p.facturaNumero ?? "—"}</td>
+                  <td className="p-2 text-[#44403c]">{p.facturaNumero ?? "—"}</td>
                   <td className="p-2 text-[#44403c]">{new Date(p.fechaPago).toLocaleString("es-BO")}</td>
                   <td className="p-2 text-[#44403c]">{p.medio}</td>
                   <td className="p-2 text-[#44403c]">{p.referencia || "—"}</td>

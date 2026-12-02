@@ -59,13 +59,13 @@ export const listar = query({
           ? a.activo
             ? "Activo"
             : "Inactivo"
-          : (a as any)[ordenarPor] ?? "";
+          : (a)[ordenarPor] ?? "";
       const B =
         ordenarPor === "estado"
           ? b.activo
             ? "Activo"
             : "Inactivo"
-          : (b as any)[ordenarPor] ?? "";
+          : (b)[ordenarPor] ?? "";
 
       if (A < B) return -1 * dir;
       if (A > B) return 1 * dir;
@@ -90,7 +90,7 @@ export const validarId = query({
   handler: async (ctx, { id }) => {
     if (!id) return false;
     try {
-      const prov = await ctx.db.get(id as any);
+      const prov = await ctx.db.get(id as Id<"proveedores">);
       // si el get falla o no encuentra, prov será null
       return prov !== null;
     } catch {
@@ -131,7 +131,7 @@ export const editar = mutation({
       throw new Error("Email inválido");
     }
 
-    await ctx.db.patch(id, data as any);
+    await ctx.db.patch(id, data);
   },
 });
 

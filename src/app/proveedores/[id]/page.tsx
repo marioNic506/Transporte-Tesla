@@ -4,10 +4,11 @@ import { useParams } from "next/navigation";
 import Link from "next/link";
 import { useQuery, useMutation } from "convex/react";
 import { api } from "../../../../convex/_generated/api";
+import type { Id } from "../../../../convex/_generated/dataModel";
 
 export default function ProveedorDetallePage() {
-  const params = useParams<{ id: string }>();
-  const proveedor = useQuery(api.proveedores.obtener, { id: params.id as any });
+  const params = useParams<{ id: Id<"proveedores"> }>();
+  const proveedor = useQuery(api.proveedores.obtener, { id: params.id });
   const activar = useMutation(api.proveedores.activar);
   const desactivar = useMutation(api.proveedores.desactivar);
 

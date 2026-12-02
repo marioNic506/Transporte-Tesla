@@ -5,9 +5,12 @@ import Link from "next/link";
 import { useQuery, useMutation } from "convex/react";
 import { api } from "../../../convex/_generated/api";
 import { useState, useMemo } from "react";
+import { EmptyState } from "@/components/ui/empty-state";
+import { Skeleton } from "@/components/ui/skeleton";
 
 export default function RepuestosPage() {
-  const list = useQuery(api.repuestos.listar) ?? [];
+  const listQuery = useQuery(api.repuestos.listar);
+  const list = useMemo(() => listQuery ?? [], [listQuery]);
   const eliminarRepuesto = useMutation(api.repuestos.eliminar);
 
   // Buscador global
@@ -20,7 +23,7 @@ export default function RepuestosPage() {
   const [vehiculoFiltro, setVehiculoFiltro] = useState("");
 
   // Normalizador
-  const norm = (s: any) =>
+  const norm = (s: string | undefined) =>
     (s ?? "")
       .toString()
       .toLowerCase()
@@ -28,16 +31,16 @@ export default function RepuestosPage() {
       .replace(/[\u0300-\u036f]/g, "");
 
   // Opciones únicas para selects
-  const marcas = [...new Set(list.map((r: any) => r.marca).filter(Boolean))];
-  const modelos = [...new Set(list.map((r: any) => r.modeloCompatible).filter(Boolean))];
-  const categorias = [...new Set(list.map((r: any) => r.categoria).filter(Boolean))];
-  const vehiculos = [...new Set(list.map((r: any) => r.vehiculo).filter(Boolean))];
+  const marcas = [...new Set(list.map((r) => r.marca).filter(Boolean))];
+  const modelos = [...new Set(list.map((r) => r.modeloCompatible).filter(Boolean))];
+  const categorias = [...new Set(list.map((r) => r.categoria).filter(Boolean))];
+  const vehiculos = [...new Set(list.map((r) => r.vehiculo).filter(Boolean))];
 
   // Filtrado combinado
   const filtered = useMemo(() => {
     const q = norm(buscar).trim();
 
-    return list.filter((r: any) => {
+    return list.filter((r) => {
       // Filtros select
       if (marcaFiltro && r.marca !== marcaFiltro) return false;
       if (modeloFiltro && r.modeloCompatible !== modeloFiltro) return false;
@@ -62,6 +65,10 @@ export default function RepuestosPage() {
       return true;
     });
   }, [list, buscar, marcaFiltro, modeloFiltro, categoriaFiltro, vehiculoFiltro]);
+
+  if (listQuery === undefined) {
+    return <main className="space-y-4 p-3 sm:p-6"><Skeleton className="h-10 w-48" /><Skeleton className="h-72 rounded-2xl" /></main>;
+  }
 
   return (
     // Fondo principal: Usamos el color oscuro `#faf9f7`
@@ -180,7 +187,7 @@ export default function RepuestosPage() {
               </tr>
             </thead>
             <tbody>
-              {filtered.map((r: any) => (
+              {filtered.map((r) => (
                 <tr
                   key={r._id}
                   // Fila ajustada
@@ -225,8 +232,11 @@ export default function RepuestosPage() {
               ))}
               {filtered.length === 0 && (
                 <tr>
-                  <td colSpan={9} className="p-4 text-center text-stone-600">
-                    No se encontraron repuestos.
+                  <td colSpan={9} className="p-4">
+                    <EmptyState
+                      title="No se encontraron repuestos"
+                      description="Ajusta los filtros o crea un repuesto para comenzar."
+                    />
                   </td>
                 </tr>
               )}

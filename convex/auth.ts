@@ -1,7 +1,9 @@
+import { Email } from "@convex-dev/auth/providers/Email";
 import { Password } from "@convex-dev/auth/providers/Password";
 import { convexAuth } from "@convex-dev/auth/server";
 import type { MutationCtx } from "./_generated/server";
 import { hashCode } from "./_auth_helpers";
+import { isSellerLocation } from "./bolivia_locations";
 
 function normalizeEmail(value: unknown) {
   const email = typeof value === "string" ? value.trim().toLowerCase() : "";
@@ -14,6 +16,12 @@ function normalizeEmail(value: unknown) {
 export const { auth, signIn, signOut, store, isAuthenticated } = convexAuth({
   providers: [
     Password({
+      reset: Email({
+        maxAge: 10 * 60,
+        sendVerificationRequest: async () => {
+          throw new Error("Solicita un código de recuperación al administrador.");
+        },
+      }),
       profile(params): { email: string; [key: string]: string } {
         const email = normalizeEmail(params.email);
         if (params.flow !== "signUp") return { email };
@@ -53,8 +61,15 @@ export const { auth, signIn, signOut, store, isAuthenticated } = convexAuth({
               : "";
           const address =
             typeof params.address === "string" ? params.address.trim() : "";
-          if (!name || !phone || !documentNumber || !address) {
-            throw new Error("Completa tu nombre, teléfono, documento y dirección.");
+          const sellerLocation =
+            typeof params.sellerLocation === "string"
+              ? params.sellerLocation.trim()
+              : "";
+          if (!name || !phone || !documentNumber || !address || !sellerLocation) {
+            throw new Error("Completa tus datos personales y selecciona tu ubicación de operación.");
+          }
+          if (!isSellerLocation(sellerLocation)) {
+            throw new Error("Selecciona una ciudad válida para tu ubicación de operación.");
           }
 
           return {
@@ -63,6 +78,7 @@ export const { auth, signIn, signOut, store, isAuthenticated } = convexAuth({
             phone,
             documentNumber,
             address,
+            sellerLocation,
             role: "vendedor" as const,
             sellerInviteCode: code,
             sellerStatus: "active" as const,
@@ -129,8 +145,15 @@ export const { auth, signIn, signOut, store, isAuthenticated } = convexAuth({
             : "";
         const address =
           typeof profile.address === "string" ? profile.address : "";
-        if (!email || !name || !phone || !documentNumber || !address) {
+        const sellerLocation =
+          typeof profile.sellerLocation === "string"
+            ? profile.sellerLocation
+            : "";
+        if (!email || !name || !phone || !documentNumber || !address || !sellerLocation) {
           throw new Error("Completa todos los datos del vendedor.");
+        }
+        if (!isSellerLocation(sellerLocation)) {
+          throw new Error("La ubicación de operación seleccionada no es válida.");
         }
 
         const codeHash = await hashCode(profile.sellerInviteCode);
@@ -148,6 +171,7 @@ export const { auth, signIn, signOut, store, isAuthenticated } = convexAuth({
           phone,
           documentNumber,
           address,
+          sellerLocation,
           role: "vendedor",
           canalRegistro: "vendedor",
           sellerStatus: "active",
@@ -168,7 +192,10 @@ export const { auth, signIn, signOut, store, isAuthenticated } = convexAuth({
     },
     async beforeSessionCreation(ctx, { userId }) {
       const user = await ctx.db.get(userId);
-      if (user?.role === "vendedor" && user.sellerStatus === "terminated") {
+      if (
+        user?.role === "vendedor" &&
+        (user.sellerStatus === "terminated" || user.sellerContractDeletedAt)
+      ) {
         throw new Error("Tu contrato fue finalizado. Comunícate con el administrador.");
       }
     },

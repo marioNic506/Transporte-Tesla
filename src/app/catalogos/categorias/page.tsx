@@ -51,7 +51,7 @@ export default function CategoriasPage() {
             </tr>
           </thead>
           <tbody>
-            {items.map((it: any) => (
+            {items.map((it) => (
               <tr key={String(it._id)} className="border-t border-neutral-800">
                 <td className="p-3">{it.nombre}</td>
                 <td className="p-3 text-right">

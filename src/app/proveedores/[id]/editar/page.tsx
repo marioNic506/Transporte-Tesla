@@ -6,14 +6,15 @@ import { useEffect, useState } from "react";
 import { useQuery, useMutation } from "convex/react";
 import { api } from "../../../../../convex/_generated/api";
 import Link from "next/link";
+import type { Id } from "../../../../../convex/_generated/dataModel";
 
 export default function ProveedorEditarPage() {
-  const params = useParams<{ id: string }>();
-  const id = params.id as string; // id en la URL (string)
+  const params = useParams<{ id: Id<"proveedores"> }>();
+  const id = params.id;
   const router = useRouter();
 
   // Puede ser undefined mientras carga
-  const proveedor = useQuery(api.proveedores.obtener, { id: id as any });
+  const proveedor = useQuery(api.proveedores.obtener, { id: id });
   const editar = useMutation(api.proveedores.editar);
 
   const [form, setForm] = useState({
@@ -70,8 +71,8 @@ export default function ProveedorEditarPage() {
         data: form,
       });
       router.push(`/proveedores/${id}`);
-    } catch (err: any) {
-      setError(err.message ?? "Error al guardar cambios");
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "Error al guardar cambios");
     } finally {
       setSaving(false);
     }

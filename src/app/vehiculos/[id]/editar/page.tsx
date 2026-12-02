@@ -9,8 +9,42 @@ import { ArrowLeft, Save, Pencil, AlertCircle } from "lucide-react";
 import Link from "next/link";
 import type { Id } from "@convex/_generated/dataModel";
 import { uploadImage } from "@/lib/upload-image";
+import {
+  anioVehiculoSchema,
+  asientosPisoSchema,
+  capacidadVehiculoSchema,
+  caracteristicasVehiculoSchema,
+  descripcionVehiculoSchema,
+  fieldErrorFor,
+  getConvexErrorMessage,
+  getFieldErrors,
+  nombreVehiculoSchema,
+  patenteVehiculoSchema,
+  type FieldErrors,
+} from "@/lib/validators";
+import { z } from "zod";
 
 type EstadoVehiculo = "OPERATIVO" | "MANTENIMIENTO" | "FUERA_SERVICIO";
+
+const vehiculoSchema = z.object({
+  nombre: nombreVehiculoSchema,
+  marcaVehiculoId: z.string().trim().max(128, "La marca no es válida."),
+  patente: patenteVehiculoSchema,
+  tipo: z.string().trim().max(128, "El tipo de vehículo no es válido."),
+  capacidad: capacidadVehiculoSchema,
+  asientosPiso1: asientosPisoSchema,
+  anio: anioVehiculoSchema,
+  descripcion: descripcionVehiculoSchema,
+  caracteristicas: caracteristicasVehiculoSchema,
+}).superRefine(({ capacidad, asientosPiso1 }, context) => {
+  if (asientosPiso1 >= capacidad) {
+    context.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ["asientosPiso1"],
+      message: "Los asientos del piso inferior deben ser menos que la capacidad total.",
+    });
+  }
+});
 
 export default function EditarVehiculoPage() {
   const { id } = useParams<{ id: string }>();
@@ -31,6 +65,7 @@ export default function EditarVehiculoPage() {
     patente: string;
     tipo: string;
     capacidad: string;
+    asientosPiso1: string;
     anio: string;
     descripcion: string;
     caracteristicas: string;
@@ -41,6 +76,7 @@ export default function EditarVehiculoPage() {
     patente: "",
     tipo: "",
     capacidad: "",
+    asientosPiso1: "",
     anio: "",
     descripcion: "",
     caracteristicas: "",
@@ -49,6 +85,11 @@ export default function EditarVehiculoPage() {
   const [fotoExterior, setFotoExterior] = useState<File | null>(null);
   const [fotoInterior, setFotoInterior] = useState<File | null>(null);
   const [error, setError] = useState("");
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
+  const [saving, setSaving] = useState(false);
+
+  const clearFieldError = (field: string) =>
+    setFieldErrors((current) => ({ ...current, [field]: "" }));
 
   useEffect(() => {
     if (v) {
@@ -58,6 +99,11 @@ export default function EditarVehiculoPage() {
         patente: v.patente ?? "",
         tipo: v.tipoVehiculoId ? String(v.tipoVehiculoId) : "", // ✅ corregido
         capacidad: v.capacidad ? String(v.capacidad) : "",
+        asientosPiso1: v.asientosPiso1
+          ? String(v.asientosPiso1)
+          : v.capacidad && v.capacidad > 1
+            ? String(Math.ceil(v.capacidad / 2))
+            : "",
         anio: v.anio ? String(v.anio) : "",
         descripcion: v.descripcion ?? "",
         caracteristicas: v.caracteristicas?.join("\n") ?? "",
@@ -76,8 +122,16 @@ export default function EditarVehiculoPage() {
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError("");
+    const parsed = vehiculoSchema.safeParse(form);
+    if (!parsed.success) {
+      setFieldErrors(getFieldErrors(parsed.error));
+      setError("Revisa los campos indicados antes de guardar.");
+      return;
+    }
+    setFieldErrors({});
     const imagenesSubidas: Id<"_storage">[] = [];
     try {
+      setSaving(true);
       const fotoExteriorStorageId = fotoExterior
         ? await uploadImage(fotoExterior, () => generarUrlImagen({}))
         : undefined;
@@ -88,21 +142,20 @@ export default function EditarVehiculoPage() {
       if (fotoInteriorStorageId) imagenesSubidas.push(fotoInteriorStorageId);
       await actualizar({
         id: v!._id as Id<"vehiculos">,
-        nombre: form.nombre,
-        marcaVehiculoId: form.marcaVehiculoId
-          ? (form.marcaVehiculoId as Id<"marcas_vehiculos">)
+        nombre: parsed.data.nombre,
+        marcaVehiculoId: parsed.data.marcaVehiculoId
+          ? (parsed.data.marcaVehiculoId as Id<"marcas_vehiculos">)
           : v!.marcaVehiculoId,
-        patente: form.patente || undefined,
-        tipoVehiculoId: form.tipo
-          ? (form.tipo as Id<"tipos_vehiculo">)
+        patente: parsed.data.patente || undefined,
+        tipoVehiculoId: parsed.data.tipo
+          ? (parsed.data.tipo as Id<"tipos_vehiculo">)
           : v!.tipoVehiculoId,
-        capacidad: form.capacidad ? Number(form.capacidad) : undefined,
-        anio: form.anio ? Number(form.anio) : undefined,
-        descripcion: form.descripcion.trim(),
-        caracteristicas: form.caracteristicas
-          .split("\n")
-          .map((item) => item.trim())
-          .filter(Boolean),
+        capacidad: parsed.data.capacidad,
+        pisos: 2,
+        asientosPiso1: parsed.data.asientosPiso1,
+        anio: parsed.data.anio,
+        descripcion: parsed.data.descripcion,
+        caracteristicas: parsed.data.caracteristicas,
         fotoExteriorStorageId,
         fotoInteriorStorageId,
         estado: form.estado,
@@ -119,15 +172,14 @@ export default function EditarVehiculoPage() {
           cleanupFailed = true;
         }
       }
-      const message =
-        cause instanceof Error
-          ? cause.message.replace(/^Uncaught Error:\s*/, "")
-          : "No se pudo actualizar el vehículo.";
+      const message = getConvexErrorMessage(cause, "No se pudo actualizar el vehículo.");
       setError(
         cleanupFailed
           ? `${message} No se pudo limpiar una imagen temporal; contacta a administración.`
           : message,
       );
+    } finally {
+      setSaving(false);
     }
   }
 
@@ -159,7 +211,7 @@ export default function EditarVehiculoPage() {
 
       {/* CARD PRINCIPAL */}
       <article className="w-full max-w-2xl bg-[#faf9f7] border border-[#d6d3d1] rounded-xl shadow-lg p-8 space-y-5">
-        <form onSubmit={onSubmit} className="space-y-5">
+        <form noValidate onSubmit={onSubmit} className="space-y-5">
           {error && (
             <p role="alert" className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">
               {error}
@@ -168,18 +220,27 @@ export default function EditarVehiculoPage() {
           <Field label="Nombre / Alias">
             <input
               value={form.nombre}
-              onChange={(e) => setForm({ ...form, nombre: e.target.value })}
+              {...fieldErrorFor(fieldErrors, "nombre")}
+              onChange={(e) => {
+                setForm({ ...form, nombre: e.target.value });
+                clearFieldError("nombre");
+              }}
               placeholder="Ej: Colectivo A-22"
               required
               className="w-full px-4 py-2 rounded-lg border border-[#d6d3d1] bg-[#ffffff] text-[#292524] focus:ring-2 focus:ring-[#c62828] placeholder-[#9abdbd]"
             />
+            {fieldErrors.nombre && <span id="nombre-error" role="alert" className="text-sm text-red-700">{fieldErrors.nombre}</span>}
           </Field>
 
           <Field label="Marca">
             <select
               value={form.marcaVehiculoId}
+              {...fieldErrorFor(fieldErrors, "marcaVehiculoId")}
               onChange={(e) =>
-                setForm({ ...form, marcaVehiculoId: e.target.value })
+                {
+                  setForm({ ...form, marcaVehiculoId: e.target.value });
+                  clearFieldError("marcaVehiculoId");
+                }
               }
               className="w-full px-4 py-2 rounded-lg border border-[#d6d3d1] bg-[#ffffff] text-[#292524] focus:ring-2 focus:ring-[#c62828]"
             >
@@ -190,22 +251,28 @@ export default function EditarVehiculoPage() {
                 </option>
               ))}
             </select>
+            {fieldErrors.marcaVehiculoId && <span id="marcaVehiculoId-error" role="alert" className="text-sm text-red-700">{fieldErrors.marcaVehiculoId}</span>}
           </Field>
 
           <Field label="Placa">
             <input
               value={form.patente}
+              {...fieldErrorFor(fieldErrors, "patente")}
               onChange={(e) =>
-                setForm({
-                  ...form,
-                  patente: e.target.value.trim().replace(/\s+/g, "").toUpperCase(),
-                })
+                {
+                  setForm({
+                    ...form,
+                    patente: e.target.value.trim().replace(/\s+/g, "").toUpperCase(),
+                  });
+                  clearFieldError("patente");
+                }
               }
               placeholder="BO-001 o DEMO-BO-005"
               pattern="[A-Za-z0-9]+(-[A-Za-z0-9]+)*"
               title="Usa letras, números y guiones; por ejemplo BO-001 o DEMO-BO-005."
               className="w-full px-4 py-2 rounded-lg border border-[#d6d3d1] bg-[#ffffff] text-[#292524] focus:ring-2 focus:ring-[#c62828] placeholder-[#9abdbd]"
             />
+            {fieldErrors.patente && <span id="patente-error" role="alert" className="text-sm text-red-700">{fieldErrors.patente}</span>}
             <span className="text-xs text-stone-500">
             Código de flota o placa, por ejemplo BO-001 o DEMO-BO-005.
             </span>
@@ -216,7 +283,28 @@ export default function EditarVehiculoPage() {
             {tipos.length > 0 ? (
               <select
                 value={form.tipo}
-                onChange={(e) => setForm({ ...form, tipo: e.target.value })}
+                onChange={(event) => {
+                  const tipoId = event.target.value;
+                  const tipo = tipos.find((item) => String(item._id) === tipoId);
+                  const nombreTipoNormalizado = tipo?.nombre
+                    .normalize("NFD")
+                    .replace(/[\u0300-\u036f]/g, "")
+                    .toUpperCase() ?? "";
+                  const asientosCama = Number(
+                    nombreTipoNormalizado.match(/\b(\d+)\s*CAMA\b/)?.[1],
+                  );
+                  setForm((current) => ({
+                    ...current,
+                    tipo: tipoId,
+                    asientosPiso1:
+                      Number.isInteger(asientosCama) && asientosCama > 0
+                        ? String(asientosCama)
+                        : current.asientosPiso1 ||
+                          (current.capacidad
+                            ? String(Math.ceil(Number(current.capacidad) / 2))
+                            : ""),
+                  }));
+                }}
                 className="w-full px-4 py-2 rounded-lg border border-[#d6d3d1] bg-[#ffffff] text-[#292524] focus:ring-2 focus:ring-[#c62828]"
               >
                 <option value="">Seleccionar tipo...</option>
@@ -237,13 +325,60 @@ export default function EditarVehiculoPage() {
           <Field label="Asientos del bus">
             <input
               type="number"
-              min="1"
+              min="2"
               step="1"
               value={form.capacidad}
-              onChange={(e) => setForm({ ...form, capacidad: e.target.value })}
+              required
+              {...fieldErrorFor(fieldErrors, "capacidad")}
+              onChange={(event) => {
+                const capacidad = event.target.value;
+                setForm((current) => ({
+                  ...current,
+                  capacidad,
+                  asientosPiso1:
+                    !current.asientosPiso1 && Number(capacidad) > 1
+                      ? String(Math.ceil(Number(capacidad) / 2))
+                      : current.asientosPiso1,
+                }));
+                clearFieldError("capacidad");
+              }}
               placeholder="Ej: 45"
               className="w-full px-4 py-2 rounded-lg border border-[#d6d3d1] bg-[#ffffff] text-[#292524] focus:ring-2 focus:ring-[#c62828] placeholder-stone-500"
             />
+            {fieldErrors.capacidad && <span id="capacidad-error" role="alert" className="text-sm text-red-700">{fieldErrors.capacidad}</span>}
+          </Field>
+
+          <Field label="Pisos del bus">
+            <div className="w-full rounded-lg border border-[#d6d3d1] bg-white px-4 py-2 font-semibold text-[#292524]">
+              Dos pisos
+            </div>
+            <span className="text-xs text-stone-500">
+              La flota se configura con dos pisos. La numeración comienza en el piso inferior y continúa en el superior.
+            </span>
+          </Field>
+
+          <Field label="Asientos en el piso inferior">
+            <input
+              type="number"
+              min="1"
+              max={Number(form.capacidad) > 1 ? Number(form.capacidad) - 1 : undefined}
+              step="1"
+              value={form.asientosPiso1}
+              {...fieldErrorFor(fieldErrors, "asientosPiso1")}
+              onChange={(event) =>
+                {
+                  setForm({ ...form, asientosPiso1: event.target.value });
+                  clearFieldError("asientosPiso1");
+                }
+              }
+              placeholder="Ej: 12"
+              required
+              className="w-full rounded-lg border border-[#d6d3d1] bg-white px-4 py-2 text-[#292524]"
+            />
+            {fieldErrors.asientosPiso1 && <span id="asientosPiso1-error" role="alert" className="text-sm text-red-700">{fieldErrors.asientosPiso1}</span>}
+            <span className="text-xs text-stone-500">
+              Los demás asientos se mostrarán en el piso superior.
+            </span>
           </Field>
 
           <Field label="Año de fabricación">
@@ -253,28 +388,43 @@ export default function EditarVehiculoPage() {
               max={new Date().getFullYear() + 1}
               step="1"
               value={form.anio}
-              onChange={(e) => setForm({ ...form, anio: e.target.value })}
+              {...fieldErrorFor(fieldErrors, "anio")}
+              onChange={(e) => {
+                setForm({ ...form, anio: e.target.value });
+                clearFieldError("anio");
+              }}
               className="w-full rounded-lg border border-[#d6d3d1] bg-white px-4 py-2 text-[#292524]"
             />
+            {fieldErrors.anio && <span id="anio-error" role="alert" className="text-sm text-red-700">{fieldErrors.anio}</span>}
           </Field>
 
           <Field label="Descripción">
             <textarea
               value={form.descripcion}
-              onChange={(e) => setForm({ ...form, descripcion: e.target.value })}
+              {...fieldErrorFor(fieldErrors, "descripcion")}
+              onChange={(e) => {
+                setForm({ ...form, descripcion: e.target.value });
+                clearFieldError("descripcion");
+              }}
               maxLength={2000}
               rows={3}
               className="w-full rounded-lg border border-[#d6d3d1] bg-white px-4 py-2 text-[#292524]"
             />
+            {fieldErrors.descripcion && <span id="descripcion-error" role="alert" className="text-sm text-red-700">{fieldErrors.descripcion}</span>}
           </Field>
 
           <Field label="Características (una por línea)">
             <textarea
               value={form.caracteristicas}
-              onChange={(e) => setForm({ ...form, caracteristicas: e.target.value })}
+              {...fieldErrorFor(fieldErrors, "caracteristicas")}
+              onChange={(e) => {
+                setForm({ ...form, caracteristicas: e.target.value });
+                clearFieldError("caracteristicas");
+              }}
               rows={4}
               className="w-full rounded-lg border border-[#d6d3d1] bg-white px-4 py-2 text-[#292524]"
             />
+            {fieldErrors.caracteristicas && <span id="caracteristicas-error" role="alert" className="text-sm text-red-700">{fieldErrors.caracteristicas}</span>}
           </Field>
 
           <Field label="Reemplazar foto exterior">
@@ -287,6 +437,9 @@ export default function EditarVehiculoPage() {
               onChange={(e) => setFotoExterior(e.target.files?.[0] ?? null)}
               className="w-full rounded-lg border border-stone-300 bg-white px-4 py-2 text-stone-800"
             />
+            <span className="text-xs text-stone-500">
+              Se mostrará a los clientes al consultar esta salida.
+            </span>
           </Field>
 
           <Field label="Reemplazar foto interior">
@@ -299,6 +452,9 @@ export default function EditarVehiculoPage() {
               onChange={(e) => setFotoInterior(e.target.files?.[0] ?? null)}
               className="w-full rounded-lg border border-stone-300 bg-white px-4 py-2 text-stone-800"
             />
+            <span className="text-xs text-stone-500">
+              Se mostrará a los clientes al consultar esta salida.
+            </span>
           </Field>
 
           <Field label="Estado">
@@ -332,10 +488,11 @@ export default function EditarVehiculoPage() {
             </button>
             <button
               type="submit"
-              className="flex items-center gap-2 px-5 py-2.5 rounded-lg bg-[#c62828] hover:bg-[#b91c1c] text-white font-semibold shadow-md transition"
+              disabled={saving}
+              className="flex items-center gap-2 px-5 py-2.5 rounded-lg bg-[#c62828] hover:bg-[#b91c1c] text-white font-semibold shadow-md transition disabled:cursor-not-allowed disabled:opacity-60"
             >
               <Save size={18} />
-              Guardar Cambios
+              {saving ? "Guardando..." : "Guardar Cambios"}
             </button>
           </div>
         </form>

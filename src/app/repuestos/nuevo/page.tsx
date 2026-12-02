@@ -4,6 +4,8 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useMutation } from "convex/react";
 import { api } from "../../../../convex/_generated/api";
+import type { Id } from "../../../../convex/_generated/dataModel";
+import toast from "react-hot-toast";
 
 // Selectores asíncronos
 import SelectCategoria from "@/components/selectores/SelectCategoria";
@@ -27,10 +29,8 @@ export default function NuevoRepuestoPage() {
   });
 
   // ids opcionales
-  const [marcaId, setMarcaId] = useState<string | undefined>(undefined);
-  const [vehiculoId, setVehiculoId] = useState<string | undefined>(undefined);
-  const [categoriaId, setCategoriaId] = useState<string | undefined>(undefined);
-  const [modeloId, setModeloId] = useState<string | undefined>(undefined);
+  const [marcaId, setMarcaId] = useState<Id<"marcas"> | undefined>(undefined);
+  const [vehiculoId, setVehiculoId] = useState<Id<"vehiculos"> | undefined>(undefined);
 
   const [loading, setLoading] = useState(false);
 
@@ -47,17 +47,17 @@ export default function NuevoRepuestoPage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!form.codigo.trim() || !form.nombre.trim()) {
-      alert("Código y nombre son obligatorios");
+      toast.error("Código y nombre son obligatorios");
       return;
     }
     setLoading(true);
     try {
       await crearRepuesto(form);
-      alert("Repuesto creado ✅");
+      toast.success("Repuesto creado ✅");
       router.push("/repuestos");
     } catch (err) {
       console.error(err);
-      alert("❌ Error al crear repuesto");
+      toast.error("❌ Error al crear repuesto");
     } finally {
       setLoading(false);
     }
@@ -100,9 +100,8 @@ export default function NuevoRepuestoPage() {
             {/* Selectores asíncronos */}
             <SelectCategoria
               valueName={form.categoria}
-              onPick={(nombre, id) => {
+              onPick={(nombre) => {
                 setForm((p) => ({ ...p, categoria: nombre }));
-                setCategoriaId(id);
               }}
             />
             <SelectMarca
@@ -112,7 +111,6 @@ export default function NuevoRepuestoPage() {
                 setMarcaId(id);
                 setForm((p) => ({ ...p, vehiculo: "", modeloCompatible: "" }));
                 setVehiculoId(undefined);
-                setModeloId(undefined);
               }}
             />
             <SelectVehiculo
@@ -122,16 +120,14 @@ export default function NuevoRepuestoPage() {
                 setForm((p) => ({ ...p, vehiculo: nombre }));
                 setVehiculoId(id);
                 setForm((p) => ({ ...p, modeloCompatible: "" }));
-                setModeloId(undefined);
               }}
             />
             <SelectModelo
               valueName={form.modeloCompatible}
               marcaId={marcaId ?? null}
               vehiculoId={vehiculoId ?? null}
-              onPick={(nombre, id) => {
+              onPick={(nombre) => {
                 setForm((p) => ({ ...p, modeloCompatible: nombre }));
-                setModeloId(id);
               }}
             />
 

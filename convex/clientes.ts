@@ -91,21 +91,21 @@ export const eliminar = mutation({
 
 export const eliminarCliente = mutation({
   args: { id: v.id("clientes") },
-  handler: async (ctx: any, { id }: any) => {
+  handler: async (ctx, { id }) => {
     const cliente = await ctx.db.get(id);
     if (!cliente) throw new Error("Cliente no encontrado");
 
     // 1) Contratos del cliente
     const contratos = await ctx.db
       .query("contratos")
-      .withIndex("por_cliente", (q: any) => q.eq("clienteId", id))
+      .withIndex("por_cliente", (q) => q.eq("clienteId", id))
       .collect();
 
     for (const c of contratos) {
       // 1.1) Adjuntos del contrato (+ borrar blobs)
       const adjuntos = await ctx.db
         .query("contratos_adjuntos")
-        .withIndex("por_contrato", (q: any) => q.eq("contratoId", c._id))
+        .withIndex("por_contrato", (q) => q.eq("contratoId", c._id))
         .collect();
 
       for (const a of adjuntos) {
@@ -120,7 +120,7 @@ export const eliminarCliente = mutation({
       // 1.2) Interacciones ligadas al contrato
       const interaccionesContrato = await ctx.db
         .query("interacciones")
-        .withIndex("por_contrato", (q: any) => q.eq("contratoId", c._id))
+        .withIndex("por_contrato", (q) => q.eq("contratoId", c._id))
         .collect();
       for (const i of interaccionesContrato) {
         await ctx.db.delete(i._id);
@@ -129,7 +129,7 @@ export const eliminarCliente = mutation({
       // 1.3) Historial del contrato
       const historial = await ctx.db
         .query("contratos_historial")
-        .withIndex("por_contrato", (q: any) => q.eq("contratoId", c._id))
+        .withIndex("por_contrato", (q) => q.eq("contratoId", c._id))
         .collect();
       for (const h of historial) {
         await ctx.db.delete(h._id);
@@ -142,7 +142,7 @@ export const eliminarCliente = mutation({
     // 2) Interacciones del cliente no asociadas a contrato
     const interaccionesCliente = await ctx.db
       .query("interacciones")
-      .withIndex("por_cliente", (q: any) => q.eq("clienteId", id))
+      .withIndex("por_cliente", (q) => q.eq("clienteId", id))
       .collect();
     for (const i of interaccionesCliente) {
       await ctx.db.delete(i._id);

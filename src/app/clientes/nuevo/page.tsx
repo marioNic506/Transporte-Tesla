@@ -31,7 +31,7 @@ export default function NuevoCliente() {
       await crearCliente({ nombre, correo, telefono, empresa });
       setExito(true);
       setTimeout(() => router.push("/clientes"), 1200); // Redirige después de guardar
-    } catch (err: any) {
+    } catch {
       setError("Error al guardar el cliente.");
     }
   };

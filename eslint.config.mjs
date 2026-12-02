@@ -15,9 +15,12 @@ const eslintConfig = [
     ignores: [
       "node_modules/**",
       ".next/**",
+      ".next-dev/**",
+      "convex/_generated/**",
       "out/**",
       "build/**",
       "next-env.d.ts",
+      "src/app/clientes/[[]id[]]/test.tsx",
     ],
   },
 ];

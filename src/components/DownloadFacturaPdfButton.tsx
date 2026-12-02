@@ -2,11 +2,32 @@
 "use client";
 
 import { useState } from "react";
+import { useQuery } from "convex/react";
+import { api } from "@convex/_generated/api";
+import type { Doc } from "../../convex/_generated/dataModel";
 
-type Props = { factura: any };
+type PagoFactura = {
+  fechaPago?: string;
+  medio?: string;
+  importe?: number;
+  referencia?: string;
+  notas?: string;
+};
+
+type Props = {
+  factura: Doc<"facturas_prov"> & {
+    proveedorNombre?: string;
+    subtotal?: number;
+    totalImpuestos?: number;
+    totalGeneral?: number;
+    pagos?: PagoFactura[];
+    [key: string]: unknown;
+  };
+};
 
 export function DownloadFacturaPdfButton({ factura }: Props) {
   const [downloading, setDownloading] = useState(false);
+  const config = useQuery(api.configuracion.obtener, {});
 
   const money = (n: number) =>
     new Intl.NumberFormat("es-BO", {
@@ -17,7 +38,7 @@ export function DownloadFacturaPdfButton({ factura }: Props) {
 
   const fDate = (d?: string) => (d ? new Date(d).toLocaleDateString("es-BO") : "—");
 
-  const stringify = (v: any) => {
+  const stringify = (v: unknown) => {
     if (v === null || v === undefined) return "—";
     if (typeof v === "string" || typeof v === "number" || typeof v === "boolean") return String(v);
     try {
@@ -45,7 +66,11 @@ export function DownloadFacturaPdfButton({ factura }: Props) {
       y += 22;
       doc.setFontSize(12);
       doc.setFont("helvetica", "normal");
-      doc.text("Transporte Tesla · Potosí", marginX, y);
+      doc.text(
+        `${config?.nombreComercial ?? "Transporte Tesla"} · ${config?.ciudadBase ?? "Potosí"}`,
+        marginX,
+        y,
+      );
       doc.text(`Fecha de emisión: ${fDate(factura?.fechaEmision)}`, 400, y);
 
       y += 16;
@@ -58,6 +83,12 @@ export function DownloadFacturaPdfButton({ factura }: Props) {
 
       y += 16;
       doc.text(`Vencimiento: ${fDate(factura?.fechaVencimiento)}`, marginX, y);
+      if (config?.textoPie) {
+        y += 14;
+        doc.setFontSize(9);
+        doc.text(config.textoPie, marginX, y, { maxWidth: 500 });
+        y += 8;
+      }
 
       // Bloque totales
       autoTable(doc, {
@@ -81,7 +112,7 @@ export function DownloadFacturaPdfButton({ factura }: Props) {
       });
 
       let afterTotals =
-        // @ts-ignore
+        // @ts-expect-error: jspdf-autotable adds this property at runtime.
         (doc.lastAutoTable?.finalY as number | undefined) ?? y + 80;
 
       // Notas (si hay)
@@ -96,7 +127,7 @@ export function DownloadFacturaPdfButton({ factura }: Props) {
           body: [[String(factura.notas || "")]],
           headStyles: { fillColor: [240, 240, 240], textColor: 20 },
         });
-        // @ts-ignore
+        // @ts-expect-error: jspdf-autotable adds this property at runtime.
         afterTotals = doc.lastAutoTable?.finalY ?? (afterTotals + 60);
       }
 
@@ -104,7 +135,7 @@ export function DownloadFacturaPdfButton({ factura }: Props) {
       // Intento genérico: si factura.pagos es array => tabla de pagos
       const pagos = Array.isArray(factura?.pagos) ? factura.pagos : undefined;
       if (pagos && pagos.length) {
-        const rows = pagos.map((p: any) => [
+        const rows = pagos.map((p) => [
           fDate(p?.fechaPago),
           p?.medio ?? "—",
           money(p?.importe ?? 0),
@@ -120,7 +151,7 @@ export function DownloadFacturaPdfButton({ factura }: Props) {
           head: [["Fecha", "Medio", "Importe", "Referencia", "Notas"]],
           body: rows,
         });
-        // @ts-ignore
+        // @ts-expect-error: jspdf-autotable adds this property at runtime.
         afterTotals = doc.lastAutoTable?.finalY ?? (afterTotals + 120);
       }
 
@@ -140,9 +171,8 @@ export function DownloadFacturaPdfButton({ factura }: Props) {
       doc.setFontSize(11);
 
       const entries: Array<[string, string]> = [];
-      Object.keys(factura ?? {}).forEach((k) => {
+      Object.entries(factura ?? {}).forEach(([k, v]) => {
         // Evita funciones u objetos gigantes con referencias circulares
-        const v = factura[k];
         entries.push([k, stringify(v)]);
       });
 

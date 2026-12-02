@@ -80,7 +80,7 @@ export default function MantenimientosPage() {
               </tr>
             </thead>
             <tbody>
-              {data.map((m: any) => (
+              {data.map((m) => (
                 <tr
                   key={m._id}
                   className="border-t border-[#e7e5e4] hover:bg-[#fef2f2] transition text-stone-800"
@@ -120,7 +120,17 @@ export default function MantenimientosPage() {
 }
 
 /* ---------- COMPONENTES ---------- */
-function KpiCard({ label, value, color, icon: Icon }: any) {
+function KpiCard({
+  label,
+  value,
+  color,
+  icon: Icon,
+}: {
+  label: string;
+  value: number;
+  color: string;
+  icon: import("lucide-react").LucideIcon;
+}) {
   return (
     <div className="bg-[#ffffff] rounded-xl shadow-md p-6 border border-[#e7e5e4]">
       <div className="flex items-center gap-4">
@@ -137,7 +147,7 @@ function KpiCard({ label, value, color, icon: Icon }: any) {
 }
 
 function Estado({ estado }: { estado: string }) {
-  const map: any = {
+  const map: Record<string, string> = {
     PENDIENTE:
       "bg-amber-50 text-amber-900 border border-amber-300",
     EN_CURSO:

@@ -148,7 +148,7 @@ export async function generarReporteTransportePDF(d: ReportData) {
       const x = M + 40 + i * barW; const by = y + 130 - h;
       pdf.setFillColor(...TEAL_DARK); pdf.rect(x, by, barW * 0.7, h, "F");
       pdf.setTextColor(...MUTED); pdf.setFontSize(8); pdf.text(String(r.ruta).slice(0, 12), x, y + 142, { angle: 0 });
-      pdf.setTextColor(...TEXT); pdf.setFontSize(9); pdf.text(String(r.viajes), x + barW * 0.35, by - 4, { align: 'center' as any });
+      pdf.setTextColor(...TEXT); pdf.setFontSize(9); pdf.text(String(r.viajes), x + barW * 0.35, by - 4, { align: 'center' });
     });
     y += 170;
     pageBreakIfNeeded(240);
@@ -194,12 +194,11 @@ export async function generarReporteTransportePDF(d: ReportData) {
     y += 135;
 
     // Tabla resumen top ingresos
-    const startY = y;
     pdf.setFont("helvetica", "bold"); pdf.setTextColor(...TEXT); pdf.text("Top clientes (monto)", M, y); y += 12;
     pdf.setFont("helvetica", "normal"); pdf.setFontSize(10); pdf.setTextColor(...MUTED);
     top.forEach((c, idx) => {
       pdf.text(`${idx + 1}. ${c.nombre.slice(0,40)}`, M, y);
-      pdf.text(`Bs ${Math.round(c.valor||0).toLocaleString('es-BO')}`, W - M - 120, y, { align: 'right' as any });
+      pdf.text(`Bs ${Math.round(c.valor||0).toLocaleString('es-BO')}`, W - M - 120, y, { align: 'right' });
       y += 12; pageBreakIfNeeded(30);
     });
   }
